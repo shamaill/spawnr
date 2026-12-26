@@ -1,5 +1,7 @@
 """Settings that the worker reads from environment variables."""
 
+import base64
+import binascii
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +28,35 @@ def load_config(env: Mapping[str, str]) -> Config:
     if not database_url:
         raise ConfigError("DATABASE_URL is missing. Set it in the .env file.")
     return Config(database_url=database_url)
+
+
+@dataclass(frozen=True)
+class GitHubConfig:
+    app_id: int
+    # repr=False keeps the key out of logs if the settings are printed.
+    private_key: str = field(repr=False)
+
+
+def load_github_config(env: Mapping[str, str]) -> GitHubConfig:
+    app_id = env.get("GITHUB_APP_ID", "")
+    encoded_key = env.get("GITHUB_APP_PRIVATE_KEY_BASE64", "")
+    if not app_id or not encoded_key:
+        raise ConfigError(
+            "GITHUB_APP_ID or GITHUB_APP_PRIVATE_KEY_BASE64 is missing. "
+            "Create the GitHub App: npm run github:setup"
+        )
+    if not (app_id.isascii() and app_id.isdigit()):
+        raise ConfigError(f'GITHUB_APP_ID must be a whole number, but it is "{app_id}".')
+    try:
+        private_key = base64.b64decode(encoded_key, validate=True).decode("ascii")
+    except (binascii.Error, UnicodeDecodeError):
+        private_key = ""
+    if "PRIVATE KEY" not in private_key:
+        # "from None" and no value in the message, so the key is never shown.
+        raise ConfigError(
+            "GITHUB_APP_PRIVATE_KEY_BASE64 is not a base64-encoded private key."
+        ) from None
+    return GitHubConfig(int(app_id), private_key)
 
 
 @dataclass(frozen=True)

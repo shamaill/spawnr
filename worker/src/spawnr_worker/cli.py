@@ -1,24 +1,35 @@
-"""The `spawnr-worker` command: create, reset and delete the copies of one PR."""
+"""The `spawnr-worker` command.
+
+`run` does the jobs of real pull requests. `create`, `reset` and `delete` manage
+copies by hand, without GitHub and without Spawnr's database.
+"""
 
 import argparse
 import os
+import signal
 import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from types import FrameType
 
 from spawnr_worker.cluster import Cluster
-from spawnr_worker.config import load_cluster_config
+from spawnr_worker.config import load_cluster_config, load_config, load_github_config
 from spawnr_worker.copies import CopyError, CopyManager, read_app_source
 from spawnr_worker.errors import SpawnrError
+from spawnr_worker.github import GitHubApp
 from spawnr_worker.models import SIDES, Commits, PullRequest
+from spawnr_worker.runner import Runner, run_forever
 from spawnr_worker.source import LocalClone
+from spawnr_worker.store import Store
 
 LOG_FOLDER = Path(".local/logs")
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
     options = _build_parser().parse_args(arguments)
+    if options.command == "run":
+        return _work()
     try:
         _run(options)
     except CopyError as error:
@@ -32,6 +43,47 @@ def main(arguments: Sequence[str] | None = None) -> int:
         print("\nStopped. Run delete to remove what was already created.", file=sys.stderr)
         return 130
     return 0
+
+
+def _work() -> int:
+    # Python would end at once on SIGTERM, which "npm run dev" can send. The worker
+    # must first give its job back.
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+    try:
+        settings = load_cluster_config(os.environ)
+        database_url = load_config(os.environ).database_url
+        github = GitHubApp(load_github_config(os.environ))
+        cluster = Cluster.connect(settings.kubeconfig)
+        cluster.check_connection()
+        run_forever(
+            lambda: Store.connect(database_url),
+            lambda store: Runner(
+                store,
+                github,
+                lambda report: CopyManager(cluster, settings.base_url, report),
+                _log,
+            ),
+            _log,
+        )
+    except SpawnrError as error:
+        print(f"\nError: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        _log("Stopped")
+        return 0
+
+
+def _stop(_signal: int, _frame: FrameType | None) -> None:
+    # npm and uv pass the signal on too, so it can arrive several times. A second
+    # one must not interrupt the clean-up.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
+def _log(message: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -48,6 +100,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(prog="spawnr-worker", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("run", help="do the jobs of real pull requests until stopped")
     commands.add_parser("create", parents=[pull_request, versions], help="start both copies")
     commands.add_parser("reset", parents=[pull_request, versions], help="restore the test data")
     commands.add_parser("delete", parents=[pull_request], help="delete both copies")

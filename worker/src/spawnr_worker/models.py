@@ -31,6 +31,9 @@ def check_commit(commit: str) -> str:
 class PullRequest:
     repository: str
     number: int
+    # The ID from the projects table. It is empty for copies that are made by hand
+    # with the command, because they belong to no project.
+    saved_project_id: str = ""
 
     def __post_init__(self) -> None:
         if not _REPOSITORY.fullmatch(self.repository):
@@ -40,9 +43,12 @@ class PullRequest:
 
     @property
     def project_id(self) -> str:
-        # There is no projects table to take an ID from before milestone 3. A hash
-        # keeps two repositories with the same PR number apart without one.
-        return hashlib.sha256(self.repository.lower().encode()).hexdigest()[:8]
+        # Without a saved ID, a hash keeps two repositories with the same PR number
+        # apart. It also keeps copies made by hand away from those of real PRs.
+        return (
+            self.saved_project_id
+            or hashlib.sha256(self.repository.lower().encode()).hexdigest()[:8]
+        )
 
     def namespace(self, side: Side) -> str:
         return f"spawnr-{self.project_id}-pr-{self.number}-{side}"

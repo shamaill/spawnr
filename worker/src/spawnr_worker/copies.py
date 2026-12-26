@@ -9,6 +9,7 @@ import secrets
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Protocol
 
 from spawnr_worker import manifests
 from spawnr_worker.address import wait_for_address
@@ -17,7 +18,6 @@ from spawnr_worker.cluster import Cluster
 from spawnr_worker.config import BaseUrl
 from spawnr_worker.errors import SpawnrError
 from spawnr_worker.models import SIDES, Commits, Copy, PullRequest, Side
-from spawnr_worker.source import LocalClone
 
 APP_CONFIG_FILE = "spawnr.yml"
 # Kubernetes refuses a ConfigMap above 1 MiB. The rest is room for its own fields.
@@ -29,10 +29,19 @@ Report = Callable[[str], None]
 class CopyError(SpawnrError):
     """A copy could not be created or reset. Holds the logs that explain why."""
 
-    def __init__(self, message: str, namespace: str, logs: dict[str, str]) -> None:
+    def __init__(self, message: str, namespace: str, side: Side, logs: dict[str, str]) -> None:
         super().__init__(message)
         self.namespace = namespace
+        self.side = side
         self.logs = logs
+
+
+class CodeReader(Protocol):
+    """Reads files of an exact commit, from GitHub or from a local clone."""
+
+    def require_commit(self, commit: str) -> None: ...
+
+    def read_file(self, commit: str, path: str) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -43,10 +52,10 @@ class AppSource:
     seed: str
 
 
-def read_app_source(clone: LocalClone, commits: Commits) -> AppSource:
-    clone.require_commit(commits.after)
-    config = parse_app_config(clone.read_file(commits.before, APP_CONFIG_FILE))
-    seed = clone.read_file(commits.before, config.database.test_data)
+def read_app_source(code: CodeReader, commits: Commits) -> AppSource:
+    code.require_commit(commits.after)
+    config = parse_app_config(code.read_file(commits.before, APP_CONFIG_FILE))
+    seed = code.read_file(commits.before, config.database.test_data)
     if len(seed.encode()) > MAX_SEED_BYTES:
         raise SpawnrError(f"The test data file is larger than {MAX_SEED_BYTES:,} bytes.")
     return AppSource(config, seed)
@@ -68,7 +77,25 @@ class CopyManager:
         for copy in copies:
             with self._keep_logs(copy):
                 self._create_copy(copy, commits, source)
-        return {copy.side: self._base_url.url_for(copy.namespace) for copy in copies}
+        return self._addresses(copies)
+
+    def replace_after(
+        self, pull_request: PullRequest, commits: Commits, source: AppSource
+    ) -> dict[Side, str]:
+        """Starts a new After copy and gives the Before copy fresh data, so both start
+        with the same rows again. The Before copy must already run."""
+        before, after = copies = _copies(pull_request, commits)
+        self._require_running_copy(before)
+        self._delete_copy(pull_request, "after")
+        with self._keep_logs(after):
+            self._create_copy(after, commits, source)
+        with self._keep_logs(before):
+            self._reset_copy(before, commits, source)
+        return self._addresses(copies)
+
+    def is_running(self, pull_request: PullRequest, side: Side, commit: str) -> bool:
+        labels = self._cluster.namespace_labels(pull_request.namespace(side))
+        return labels is not None and labels.get(manifests.COMMIT_LABEL) == commit
 
     def reset(self, pull_request: PullRequest, commits: Commits, source: AppSource) -> None:
         """Gives both copies the same fresh data again."""
@@ -81,13 +108,18 @@ class CopyManager:
 
     def delete(self, pull_request: PullRequest) -> bool:
         """Deletes both copies. Returns False when there was nothing to delete."""
-        deleted = False
-        for side in SIDES:
-            namespace = pull_request.namespace(side)
-            if self._cluster.delete_namespace(namespace):
-                self._report(f"{side}: deleted {namespace}")
-                deleted = True
+        # A list, not a generator: any() would stop after the first deleted copy.
+        return any([self._delete_copy(pull_request, side) for side in SIDES])
+
+    def _delete_copy(self, pull_request: PullRequest, side: Side) -> bool:
+        namespace = pull_request.namespace(side)
+        deleted = self._cluster.delete_namespace(namespace)
+        if deleted:
+            self._report(f"{side}: deleted {namespace}")
         return deleted
+
+    def _addresses(self, copies: list[Copy]) -> dict[Side, str]:
+        return {copy.side: self._base_url.url_for(copy.namespace) for copy in copies}
 
     def _create_copy(self, copy: Copy, commits: Commits, source: AppSource) -> None:
         name = copy.namespace
@@ -190,7 +222,7 @@ class CopyManager:
                 # The first error matters more than the missing logs.
                 logs = {"worker": f"The logs could not be read: {log_error}"}
             message = f"The {copy.side} copy failed: {error}"
-            raise CopyError(message, copy.namespace, logs) from error
+            raise CopyError(message, copy.namespace, copy.side, logs) from error
 
 
 def _copies(pull_request: PullRequest, commits: Commits) -> list[Copy]:

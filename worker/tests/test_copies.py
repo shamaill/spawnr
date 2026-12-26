@@ -152,3 +152,28 @@ def test_delete_can_run_twice(manager: CopyManager) -> None:
 
     assert manager.delete(PULL_REQUEST) is True
     assert manager.delete(PULL_REQUEST) is False
+
+
+def test_a_new_commit_replaces_after_and_resets_before(
+    manager: CopyManager, cluster: FakeCluster
+) -> None:
+    manager.create(PULL_REQUEST, COMMITS, SOURCE)
+    cluster.calls.clear()
+
+    manager.replace_after(PULL_REQUEST, Commits("a" * 40, "c" * 40), SOURCE)
+
+    assert manager.is_running(PULL_REQUEST, "after", "c" * 40)
+    assert "Job migrate-after c" in _steps(cluster, "after")
+    assert _steps(cluster, "before") == [
+        "stop backend",
+        "empty database",
+        "Job migrate-before a",
+        "seed",
+        "start backend",
+    ]
+
+
+def test_after_is_not_replaced_without_a_matching_before(manager: CopyManager) -> None:
+    with pytest.raises(SpawnrError, match="Create the copies first"):
+        manager.replace_after(PULL_REQUEST, COMMITS, SOURCE)
+    assert not manager.is_running(PULL_REQUEST, "before", COMMITS.before)

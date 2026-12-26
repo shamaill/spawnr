@@ -129,6 +129,10 @@ class Cluster:
         _check_is_local(api_client.configuration.host)
         return cls(api_client)
 
+    def check_connection(self) -> None:
+        with _explain("read its version"):
+            client.VersionApi(self._client).get_code()
+
     # Namespaces
 
     def namespace_labels(self, name: str) -> dict[str, str] | None:

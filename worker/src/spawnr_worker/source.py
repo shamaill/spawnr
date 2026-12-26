@@ -1,8 +1,8 @@
 """Reads files of an exact commit from a local clone.
 
 `git show` reads from Git's own storage, so the branch and the files that are
-checked out in the clone are neither used nor changed. Milestone 3 reads the
-same files from GitHub instead.
+checked out in the clone are neither used nor changed. This is only for copies
+made by hand. For real PRs, the same files come from GitHub (see github.py).
 """
 
 import subprocess

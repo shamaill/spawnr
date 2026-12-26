@@ -3,7 +3,13 @@ name = "spawnr-worker"
 version = "0.1.0"
 description = "Creates and deletes the Before and After copies"
 requires-python = ">=3.13"
-dependencies = ["kubernetes>=37.0.3", "pydantic>=2.14.2", "pyyaml>=6.0.3"]
+dependencies = [
+    "kubernetes>=37.0.3",
+    "psycopg[binary]>=3.3.11",
+    "pydantic>=2.14.2",
+    "pyjwt[crypto]>=2.15.1",
+    "pyyaml>=6.0.3",
+]
 
 [project.scripts]
 spawnr-worker = "spawnr_worker.cli:main"
