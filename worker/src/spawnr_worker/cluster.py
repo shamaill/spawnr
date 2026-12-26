@@ -335,7 +335,12 @@ class Cluster:
 
     def _raise_if_pod_failed(self, namespace: str, service: str) -> None:
         for pod in self._pods(namespace, service):
-            for container in pod.status.container_statuses or []:
+            status = pod.status
+            containers = [
+                *(status.init_container_statuses or []),
+                *(status.container_statuses or []),
+            ]
+            for container in containers:
                 problem = _container_problem(container)
                 if problem:
                     raise ClusterError(f"{service} could not run: {problem}")

@@ -23,29 +23,36 @@ shift 2
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+is_in_cluster() {
+  docker exec "$NODE" crictl inspecti --quiet "$1" > /dev/null 2>&1
+}
+
 load_image() {
-  if docker exec "$NODE" crictl inspecti --quiet "$1" > /dev/null 2>&1; then
-    echo "Already in the cluster: $1"
-    return
-  fi
   # Only this computer's platform. Images from Docker Hub list many platforms,
   # and the import fails for those that were never downloaded.
   docker save --platform "$PLATFORM" --output "$WORK/image.tar" "$1"
   k3d image import --cluster "$CLUSTER" "$WORK/image.tar"
   # k3d can report success after a failed import, so ask the cluster itself.
-  if ! docker exec "$NODE" crictl inspecti --quiet "$1" > /dev/null 2>&1; then
+  if ! is_in_cluster "$1"; then
     echo "The image is not in the cluster: $1" >&2
     exit 1
   fi
 }
 
-docker image inspect "$POSTGRES_IMAGE" > /dev/null 2>&1 || docker pull "$POSTGRES_IMAGE"
-load_image "$POSTGRES_IMAGE"
+if ! is_in_cluster "$POSTGRES_IMAGE"; then
+  docker image inspect "$POSTGRES_IMAGE" > /dev/null 2>&1 || docker pull "$POSTGRES_IMAGE"
+  load_image "$POSTGRES_IMAGE"
+fi
 
 for revision in "$@"; do
   commit=$(git -C "$CLONE" rev-parse --verify --end-of-options "${revision}^{commit}")
   for service in frontend backend; do
     image="ghcr.io/${REPOSITORY}-${service}:${commit}"
+    # The tag is the commit, so an image that is already there is the right one.
+    if is_in_cluster "$image"; then
+      echo "Already in the cluster: ${image}"
+      continue
+    fi
     echo "Building ${image}"
     # A file instead of a pipe, because sh ignores errors on the left of a pipe.
     git -C "$CLONE" archive --output="$WORK/source.tar" "${commit}:${service}"

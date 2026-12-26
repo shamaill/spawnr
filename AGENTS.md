@@ -63,11 +63,15 @@ Automatic approval or rejection of PRs, a code editor, payments, other clouds, o
 
 Keep this list correct. Run every command from the project root.
 
-First-time setup: open Docker Desktop, run `npm install`, run `uv sync --directory worker`, then copy `.env.example` to `.env` and fill it in.
+First-time setup: install k3d with `brew install k3d`, open Docker Desktop, run `npm install`, run `uv sync --directory worker`, then copy `.env.example` to `.env` and fill it in.
 
 - Start everything locally: `npm run dev` (starts PostgreSQL, applies migrations, then runs the API and dashboard; the worker joins in milestone 3)
 - Run API tests: `npm run test:api` (PostgreSQL must be running: `npm run db:start`)
 - Run dashboard tests: `npm run test:dashboard`
 - Run worker tests: `npm run test:worker`
-- Run all tests: `npm test`
+- Run all tests except the cluster tests: `npm test`
+- Create or start the local cluster: `npm run cluster:create` (`cluster:stop` frees its memory, `cluster:delete` removes it)
+- Build and load the demo images: `npm run images:load -- <owner/repo> <clone> <commit> [<commit> ...]`
+- Create, reset or delete copies: `npm run worker -- create|reset|delete --repo <owner/repo> --pr <number>`, and for create and reset also `--before <commit> --after <commit> --clone <clone>`
+- Run the tests on the real cluster: `npm run test:cluster` (about 3 minutes; needs the cluster and the images of `main` and `fix-coupon`; delete other copies first)
 - Check types and lint: `npm run check`

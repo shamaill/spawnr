@@ -37,6 +37,7 @@ spawnr/
   worker/         Python
   db/migrations/  Spawnr's own database
   deploy/         Kubernetes files and server setup notes
+  scripts/        Local cluster and image loading
   docker-compose.yml   PostgreSQL for local work
 ```
 
@@ -265,7 +266,7 @@ Do not show words such as "correct", "wrong", "passed" or "safe to merge". Spawn
 
 - Network policy in every copy: block all traffic by default. Then allow traffic inside the same namespace, traffic from the ingress controller, and DNS. No other outgoing traffic.
 - App containers: not root, no privilege escalation, no Kubernetes token mounted.
-- Memory limit of 256 MB per container at first. Measure it in milestone 2 and tell me if it is too low.
+- Memory limit of 256 MB per container. Measured in milestone 2: the highest use was about 100 MB, so it is enough.
 - At most 3 PRs running at once. Others stay in `waiting`, oldest first.
 - A clean-up check runs every 2 minutes. It deletes copies whose PR is closed, copies not used for 24 hours, and Spawnr namespaces with no matching PR.
 - Test data only. Never use real customer data or real keys.

@@ -26,13 +26,52 @@ At the start of each milestone, the coding agent reads this file and decides the
 
 - **Problem:** The worker needs both files from the Before commit, but GitHub is not connected until milestone 3.
 - **Suggestion:** Read them from a local clone of the demo repository.
-- **Status:** open
+- **Status:** decided
+- **Decision:** The worker reads them from a local clone with `git show <commit>:<file>`. This never changes the clone's branch or files. Milestone 3 reads them from GitHub.
 
 ### 2.2 Memory on the local computer
 
 - **Problem:** The Mac has 8 GB of memory, and Docker is set to use about 4 GB of it. This is tight for k3d and two copies.
 - **Suggestion:** Run one PR at a time locally.
-- **Status:** open
+- **Status:** decided
+- **Decision:** One PR at a time locally. The cluster runs without k3s's metrics server and storage service, because Spawnr uses neither.
+- **Measured on 27 December 2026:** the 256 MB limit is enough. The highest use was 90 MiB for a database, 37 MiB for a backend and 13 MiB for a frontend. Running the migration command inside a backend raised that container to 99 MiB. The whole cluster with both copies used about 1.2 GiB.
+
+### 2.3 The project ID before there is a projects table
+
+- **Problem:** Namespaces are named `spawnr-<projectId>-pr-<number>-before`, but projects are first saved in milestone 3.
+- **Status:** decided
+- **Decision:** For now the ID is the first 8 characters of a SHA-256 hash of the repository name. Milestone 3 replaces it with the ID from the `projects` table.
+
+### 2.4 A new pod cannot use the network at once
+
+- **Problem:** k3s needs a moment to add a new pod to the network policies and refuses its traffic until then. In the first real run this made a migration fail.
+- **Status:** decided
+- **Decision:** Each migration pod first waits until it can reach the database. The migration itself is never repeated, so a real failure is shown at once.
+
+### 2.5 Libraries for the worker
+
+- **Problem:** The spec does not name the worker's libraries.
+- **Status:** decided
+- **Decision:** `kubernetes` (the official client), `pyyaml` (reads `spawnr.yml`) and `pydantic` (checks it against a schema). The official client already needs the other two.
+
+### 2.6 Local addresses and Safari
+
+- **Problem:** Each copy needs its own address without buying a domain or changing system files.
+- **Status:** decided
+- **Decision:** Copies use `http://<namespace>.localhost:8090`. Chrome and Firefox send every `.localhost` name to this computer. Safari may not find these names, so use Chrome or Firefox locally. AWS uses a real domain.
+
+### 2.7 What stays after a failed create
+
+- **Problem:** The spec does not say whether a failed copy is deleted.
+- **Status:** decided
+- **Decision:** It stays, so it can be examined, and its logs are saved in `.local/logs/`. Running `create` again replaces it, and `delete` removes it.
+
+### 2.8 Arguments of `delete`
+
+- **Problem:** The spec lists two commits for all three commands, but deleting does not depend on a commit.
+- **Status:** decided
+- **Decision:** `delete` takes only the repository and the PR number.
 
 ## Milestone 3: GitHub connection
 

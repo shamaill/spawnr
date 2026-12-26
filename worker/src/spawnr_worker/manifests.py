@@ -197,6 +197,11 @@ def migration_job(app: AppConfig, version: Side, image: str) -> Manifest:
         "command": app.database.migrate,
         "env": _backend_environment(app),
     }
+    pod = {
+        "restartPolicy": "Never",
+        "initContainers": [_wait_for_database()],
+        "containers": [container],
+    }
     return {
         "apiVersion": "batch/v1",
         "kind": "Job",
@@ -204,8 +209,20 @@ def migration_job(app: AppConfig, version: Side, image: str) -> Manifest:
         "spec": {
             # A failed migration must be shown, not repeated.
             "backoffLimit": 0,
-            "template": _pod_template(name, {"restartPolicy": "Never", "containers": [container]}),
+            "template": _pod_template(name, pod),
         },
+    }
+
+
+def _wait_for_database() -> Manifest:
+    # The cluster needs a moment to add a new pod to the network policies, and it
+    # refuses the pod's traffic until then. Waiting here, instead of repeating the
+    # migration, means that a migration that really fails is still shown at once.
+    return {
+        "name": "wait-for-database",
+        "image": POSTGRES_IMAGE,
+        "securityContext": {**_CONTAINER_SECURITY, "runAsUser": _POSTGRES_USER_ID},
+        "command": ["sh", "-c", "until pg_isready -h database -t 2; do sleep 1; done"],
     }
 
 
