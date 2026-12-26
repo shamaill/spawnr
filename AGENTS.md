@@ -2,20 +2,32 @@
 
 Spawnr starts two temporary copies of an app for every GitHub pull request: Before (the commit the PR started from) and After (the PR code). It shows both side by side and lists what differs in their databases.
 
-Read `docs/BUILD_SPEC.md` before you plan or write code. It is the source of truth. If something is missing there or two parts disagree, ask me. Do not guess.
+Read `docs/BUILD_SPEC.md` before you plan or write code. It is the source of truth. If something is missing there or two parts disagree, follow "Autonomous mode" below.
+
+## Autonomous mode
+
+This section replaces every earlier rule about waiting for my approval. Where the spec says to ask or tell me, decide it as described here and record it. The safety rules below still apply in full.
+
+- Do the whole milestone without asking me. Plan it yourself, build in small steps, and commit after each working step. Then stop: do not start the next milestone.
+- For open questions, choose the simplest safe option, usually the suggestion in `docs/OPEN_QUESTIONS.md`, and record the decision there. Do the same for new questions that come up during the work.
+- I will not test until the end, so you must. Prove every "Done when" point by really running it. Never claim something you did not run.
+- Before finishing, review all your changes against the spec with fresh eyes and fix real problems.
+- When all tests pass, push to `shamaill/spawnr` or `shamaill/food-delivery-demo`. Never use `--force`.
+- Add steps for my final testing to `docs/FINAL_TESTING.md`, and a simple explanation with likely examiner questions to `docs/VIVA_NOTES.md`.
+- Stop only for: passwords or keys, spending money, AWS changes, deleting anything outside this project, or something only I can do. Finish all other work first, then give me one short list.
 
 ## How to work
 
-- Work on one milestone from the spec at a time. Do not start the next one.
-- At the start of each milestone, read `docs/OPEN_QUESTIONS.md` and ask me about its open items for that milestone.
-- For any change that touches more than two files, show me a plan first and wait for my approval.
+- Work on one milestone from the spec at a time.
+- At the start of each milestone, read `docs/OPEN_QUESTIONS.md` and decide its open items for that milestone.
 - Keep changes small. Do not edit files that the task does not need.
-- Do not add features, services or libraries that are not in the spec. If you think one is needed, ask first.
-- Write or update tests with each change. Run them and show me the real result.
+- Do not add features or services that are not in the spec. Add a library only when the milestone cannot reasonably be done without it, and record why in `docs/OPEN_QUESTIONS.md`.
+- Write or update tests with each change. Run them and report the real result.
 - Never say something works unless you ran it. If you could not run it, say so.
 - Never delete or weaken a test to make it pass.
-- If the same fix fails twice, stop. Explain what you know and what you would try next.
+- If the same fix fails twice, stop repeating it. Write down what you know, find the real cause, and try a different approach.
 - When a library or Kubernetes API is involved, check the installed version and its current docs.
+- Other projects also use this computer. Never touch their clusters, containers, images or files.
 
 ## Explain your work
 

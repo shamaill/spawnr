@@ -44,7 +44,7 @@ spawnr/
 
 ```
 food-delivery-demo/
-  frontend/  backend/  db/migrations/  db/seed.sql
+  frontend/  backend/  backend/db/migrations/  db/seed.sql
   spawnr.yml
   .github/workflows/spawnr-build.yml
 ```

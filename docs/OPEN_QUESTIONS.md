@@ -2,7 +2,7 @@
 
 These are points in `docs/BUILD_SPEC.md` that are unclear, risky or in conflict.
 
-At the start of each milestone, the coding agent reads this file and asks about the open items for that milestone. The suggestions are not decisions. When an item is decided, change its status to `decided`, write the decision next to it, and update the spec if needed.
+At the start of each milestone, the coding agent reads this file and decides the open items for that milestone, as described under "Autonomous mode" in `AGENTS.md`. The suggestions are not decisions. When an item is decided, change its status to `decided`, write the decision next to it, and update the spec if needed.
 
 ## Milestone 1: Sample app
 
@@ -10,13 +10,15 @@ At the start of each milestone, the coding agent reads this file and asks about 
 
 - **Problem:** Milestone 4 tests "cart and login cookies", but the demo app in milestone 1 has no login.
 - **Suggestion:** Use a cart cookie only, with no login.
-- **Status:** open
+- **Status:** decided
+- **Decision:** The demo app has a cart cookie and no login.
 
 ### 1.2 Port 5000 on macOS
 
 - **Problem:** Port 5000 is often used by AirPlay on macOS, so the demo backend may need a different port on the Mac.
 - **Suggestion:** Keep port 5000 inside the container, as in `spawnr.yml`, and use another port such as 5001 on the Mac.
-- **Status:** open
+- **Status:** decided
+- **Decision:** Port 5001 on the Mac, port 5000 in the container.
 
 ## Milestone 2: Worker creates and deletes copies
 
@@ -78,6 +80,12 @@ At the start of each milestone, the coding agent reads this file and asks about 
 
 - **Problem:** The database has no place to store login sessions.
 - **Suggestion:** Add a `sessions` table in a new migration.
+- **Status:** open
+
+### 4.2 The demo app is not tested inside an iframe
+
+- **Problem:** The demo app and its cart cookie were only tested in a normal browser tab, not inside an iframe. The cookie is `SameSite=Lax`, and browsers do not send such a cookie from an iframe when the page around it belongs to a different site.
+- **Suggestion:** Test this first in milestone 4, before building the rest of the PR page. Test both addresses: local, and the shared parent domain planned for AWS.
 - **Status:** open
 
 ## Milestone 6: AWS
