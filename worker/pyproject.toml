@@ -3,10 +3,13 @@ name = "spawnr-worker"
 version = "0.1.0"
 description = "Creates and deletes the Before and After copies"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = ["kubernetes>=37.0.3", "pydantic>=2.14.2", "pyyaml>=6.0.3"]
+
+[project.scripts]
+spawnr-worker = "spawnr_worker.cli:main"
 
 [dependency-groups]
-dev = ["mypy", "pytest", "ruff"]
+dev = ["mypy", "pytest", "ruff", "types-pyyaml>=6.0.12"]
 
 [build-system]
 requires = ["uv_build>=0.7.13,<0.8.0"]
@@ -14,10 +17,16 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The cluster tests need the local k3d cluster and take minutes. Run them with
+# "npm run test:cluster".
+markers = ["cluster: needs the local k3d cluster"]
+addopts = "-m 'not cluster'"
 
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+# Parts of this library have no type hints.
+untyped_calls_exclude = ["kubernetes"]
 
 [tool.ruff]
 line-length = 100
