@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { handleDelivery } from './webhooks/handle-delivery.js';
 
 const config = loadConfig(process.env);
 
@@ -18,6 +19,10 @@ pool.on('error', (error) => {
 const app = createApp({
   checkDatabase: async () => {
     await pool.query('SELECT 1');
+  },
+  webhooks: {
+    secret: config.webhookSecret,
+    handleDelivery: (deliveryId, event) => handleDelivery(pool, deliveryId, event),
   },
 });
 

@@ -10,7 +10,8 @@
     "dashboard"
   ],
   "scripts": {
-    "dev": "npm run db:start && npm run db:migrate && concurrently --kill-others --names api,dashboard \"npm run dev --workspace api\" \"npm run dev --workspace dashboard\"",
+    "dev": "npm run db:start && npm run db:migrate && npm run cluster:create && concurrently --kill-others --names api,dashboard,worker,events \"npm run dev --workspace api\" \"npm run dev --workspace dashboard\" \"npm run worker -- run\" \"npm run events --workspace api\"",
+    "github:setup": "npm run db:start && npm run db:migrate && npm run setup --workspace api",
     "db:start": "docker compose up --detach --wait postgres",
     "db:migrate": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir db/migrations",
     "cluster:create": "./scripts/local-cluster.sh create",

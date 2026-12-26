@@ -1,36 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import { runner } from 'node-pg-migrate';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/config.js';
+import { createTestDatabase, type TestDatabase } from './database.js';
 
-const MIGRATIONS_DIR = fileURLToPath(new URL('../../db/migrations', import.meta.url));
-const ENV_FILE = fileURLToPath(new URL('../../.env', import.meta.url));
-
-if (!process.env.DATABASE_URL) {
-  process.loadEnvFile(ENV_FILE);
-}
-const { databaseUrl } = loadConfig(process.env);
-
-// A separate database, so the test never touches the local development data.
-const testDatabase = `spawnr_test_${randomUUID().replaceAll('-', '')}`;
-const testDatabaseUrl = new URL(databaseUrl);
-testDatabaseUrl.pathname = `/${testDatabase}`;
-
-const admin = new pg.Client({ connectionString: databaseUrl });
-const db = new pg.Client({ connectionString: testDatabaseUrl.href });
-
-async function migrate(direction: 'up' | 'down'): Promise<void> {
-  await runner({
-    dbClient: db,
-    dir: MIGRATIONS_DIR,
-    direction,
-    count: Infinity,
-    migrationsTable: 'pgmigrations',
-    log: () => undefined,
-  });
-}
+let database: TestDatabase;
+let db: pg.Client;
 
 async function listTables(): Promise<string[]> {
   const result = await db.query<{ table_name: string }>(
@@ -63,10 +36,9 @@ async function insertJob(pullRequestId: string, status: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  await admin.connect();
-  await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(testDatabase)}`);
+  database = await createTestDatabase();
+  db = new pg.Client({ connectionString: database.url });
   await db.connect();
-  await migrate('up');
   await db.query(
     `WITH new_user AS (
        INSERT INTO users (github_id, username) VALUES (1, 'student') RETURNING id
@@ -78,11 +50,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db.end();
-  await admin.query(`DROP DATABASE IF EXISTS ${admin.escapeIdentifier(testDatabase)}`);
-  await admin.end();
+  await database.drop();
 });
 
-describe('first migration', () => {
+describe('migrations', () => {
   it('creates the 7 tables from the spec', async () => {
     expect(await listTables()).toEqual([
       'comparisons',
@@ -123,10 +94,10 @@ describe('first migration', () => {
 
   // Keep this test last, because it removes the tables.
   it('can be undone and applied again', async () => {
-    await migrate('down');
+    await database.migrate('down');
     expect(await listTables()).toEqual([]);
 
-    await migrate('up');
+    await database.migrate('up');
     expect(await listTables()).toHaveLength(7);
   });
 });
