@@ -1,0 +1,35 @@
+{
+  "name": "spawnr",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "api",
+    "dashboard"
+  ],
+  "scripts": {
+    "dev": "npm run db:start && npm run db:migrate && concurrently --kill-others --names api,dashboard \"npm run dev --workspace api\" \"npm run dev --workspace dashboard\"",
+    "db:start": "docker compose up --detach --wait postgres",
+    "db:migrate": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir db/migrations",
+    "test": "npm run test:api && npm run test:dashboard && npm run test:worker",
+    "test:api": "npm run test --workspace api",
+    "test:dashboard": "npm run test --workspace dashboard",
+    "test:worker": "uv run --directory worker pytest",
+    "check": "npm run check:types && npm run check:lint && npm run check:worker",
+    "check:types": "npm run typecheck --workspaces",
+    "check:lint": "eslint . --max-warnings 0",
+    "check:worker": "uv run --directory worker ruff check . && uv run --directory worker ruff format --check . && uv run --directory worker mypy"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

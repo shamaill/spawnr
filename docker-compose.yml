@@ -1,0 +1,24 @@
+name: spawnr
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: spawnr
+      POSTGRES_DB: spawnr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      # 127.0.0.1 keeps the database closed to other computers on the network.
+      - "127.0.0.1:${POSTGRES_PORT:?Set POSTGRES_PORT in .env}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h makes the check use the network. Without it, the check can pass
+      # during the short first start, before the real server is ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "spawnr", "-d", "spawnr"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

@@ -1,0 +1,61 @@
+# Spawnr: rules for the coding agent
+
+Spawnr starts two temporary copies of an app for every GitHub pull request: Before (the commit the PR started from) and After (the PR code). It shows both side by side and lists what differs in their databases.
+
+Read `docs/BUILD_SPEC.md` before you plan or write code. It is the source of truth. If something is missing there or two parts disagree, ask me. Do not guess.
+
+## How to work
+
+- Work on one milestone from the spec at a time. Do not start the next one.
+- At the start of each milestone, read `docs/OPEN_QUESTIONS.md` and ask me about its open items for that milestone.
+- For any change that touches more than two files, show me a plan first and wait for my approval.
+- Keep changes small. Do not edit files that the task does not need.
+- Do not add features, services or libraries that are not in the spec. If you think one is needed, ask first.
+- Write or update tests with each change. Run them and show me the real result.
+- Never say something works unless you ran it. If you could not run it, say so.
+- Never delete or weaken a test to make it pass.
+- If the same fix fails twice, stop. Explain what you know and what you would try next.
+- When a library or Kubernetes API is involved, check the installed version and its current docs.
+
+## Explain your work
+
+This is a university project and the team must defend it in a viva. After each task, tell me in simple English:
+
+1. What you changed and why
+2. How the main part works
+3. How I can test it myself
+
+## Code
+
+- API and dashboard: TypeScript in strict mode. Worker: Python with type hints.
+- Clear names and small functions. Comments explain why, not what.
+- Validate everything that comes from outside: GitHub events, `spawnr.yml` and user input.
+- Handle errors with a clear message. Never hide them with an empty catch.
+- Change Spawnr's own database only through migration files.
+
+## Safety rules (never break these)
+
+- Never put secrets in code, logs, tests or commits. Read them from environment variables. Keep `.env.example` up to date with empty values.
+- Check GitHub's signature on every webhook before using its contents.
+- Ignore PRs that come from forks.
+- Only the worker talks to Kubernetes. The API only adds jobs to the database.
+- The worker may delete only namespaces with the label `app.kubernetes.io/managed-by=spawnr`.
+- Never build shell commands or SQL by joining strings with outside input.
+- Do not run commands against the AWS server or delete cloud resources unless I ask in that message.
+
+## Not part of this project
+
+Automatic approval or rejection of PRs, a code editor, payments, other clouds, other database types.
+
+## Commands
+
+Keep this list correct. Run every command from the project root.
+
+First-time setup: open Docker Desktop, run `npm install`, run `uv sync --directory worker`, then copy `.env.example` to `.env` and fill it in.
+
+- Start everything locally: `npm run dev` (starts PostgreSQL, applies migrations, then runs the API and dashboard; the worker joins in milestone 3)
+- Run API tests: `npm run test:api` (PostgreSQL must be running: `npm run db:start`)
+- Run dashboard tests: `npm run test:dashboard`
+- Run worker tests: `npm run test:worker`
+- Run all tests: `npm test`
+- Check types and lint: `npm run check`
