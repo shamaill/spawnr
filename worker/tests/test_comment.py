@@ -57,3 +57,7 @@ def test_only_a_build_of_this_repository_becomes_a_link() -> None:
 def test_no_status_judges_the_code(status: str) -> None:
     text = render_comment(replace(ROW, status=status)).lower()
     assert not [word for word in ("correct", "wrong", "passed", "safe to merge") if word in text]
+
+
+def test_building_says_what_can_block_the_build() -> None:
+    assert "merge conflicts" in render_comment(replace(ROW, status="building"))

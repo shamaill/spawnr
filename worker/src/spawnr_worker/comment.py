@@ -18,7 +18,13 @@ def _describe(row: PullRequestRow) -> list[str]:
     after = f"`{row.after_sha[:7]}`"
     match row.status:
         case "building":
-            return [f"Building the images of {after}."]
+            # GitHub sends no event when it does not start the build, so Spawnr cannot
+            # notice this itself.
+            return [
+                f"Building the images of {after}.",
+                "If this does not change for a long time, check whether the PR has merge "
+                "conflicts. GitHub does not start the build until they are resolved.",
+            ]
         case "waiting":
             return [f"The images of {after} are built. The copies start soon."]
         case "starting":
