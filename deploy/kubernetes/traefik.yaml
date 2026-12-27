@@ -1,0 +1,25 @@
+# Settings for Traefik, the web server that k3s already includes. It receives all
+# traffic on ports 80 and 443 and gets the HTTPS certificates.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    # The certificates must survive a restart. Let's Encrypt allows only 5 equal ones
+    # each week.
+    persistence:
+      enabled: true
+      size: 128Mi
+      path: /data
+    # Two Traefiks must never write the same file.
+    updateStrategy:
+      type: Recreate
+      rollingUpdate: null
+    additionalArguments:
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.letsencrypt.acme.storage=/data/acme.json
+      # The HTTP-01 check itself is not sent on to HTTPS.
+      - --entrypoints.web.http.redirections.entrypoint.to=:443
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https

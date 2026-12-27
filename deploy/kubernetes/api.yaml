@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: spawnr
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+      # A changed setting changes this value, and that restarts the program.
+      annotations: { spawnr/settings: $SETTINGS_HASH }
+    spec:
+      # Only the worker talks to Kubernetes.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: migrate
+          image: ghcr.io/shamaill/spawnr-api:$COMMIT
+          command:
+            - node
+            - node_modules/node-pg-migrate/bin/node-pg-migrate.js
+            - up
+            - --migrations-dir
+            - db/migrations
+          envFrom: [{ secretRef: { name: settings } }]
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+      containers:
+        - name: api
+          image: ghcr.io/shamaill/spawnr-api:$COMMIT
+          envFrom: [{ secretRef: { name: settings } }]
+          ports: [{ containerPort: 4000 }]
+          readinessProbe:
+            httpGet: { path: /api/health, port: 4000 }
+            periodSeconds: 5
+          resources:
+            requests: { memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext: *locked
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: spawnr
+spec:
+  selector: { app: api }
+  ports: [{ port: 4000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: public
+  namespace: spawnr
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.tls.certresolver: letsencrypt
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: $HOST
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: api, port: { number: 4000 } } }

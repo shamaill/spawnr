@@ -1,0 +1,66 @@
+# deploy.sh replaces the names in capital letters after a dollar sign.
+#
+# This namespace does not have the label managed-by=spawnr, so the worker refuses to
+# delete it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spawnr
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: spawnr
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+# Spawnr's own database. Unlike the databases of the copies, it is kept on the disk.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: spawnr
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_USER, value: spawnr }
+            - { name: POSTGRES_DB, value: spawnr }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: settings, key: POSTGRES_PASSWORD } }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, spawnr] }
+            periodSeconds: 5
+          resources:
+            requests: { memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 5Gi } }

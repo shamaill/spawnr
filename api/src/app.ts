@@ -8,10 +8,17 @@ export interface AppDependencies {
   webhooks: WebhookDependencies;
   /** Everything that a signed-in user needs. */
   dashboard: Router;
+  /** The finished dashboard. Locally, Vite serves it instead. */
+  dashboardFolder?: string | undefined;
 }
 
 // The dependencies are passed in, so tests can run without a real database.
-export function createApp({ checkDatabase, webhooks, dashboard }: AppDependencies): Express {
+export function createApp({
+  checkDatabase,
+  webhooks,
+  dashboard,
+  dashboardFolder,
+}: AppDependencies): Express {
   const app = express();
 
   app.get('/api/health', async (_request, response) => {
@@ -26,6 +33,16 @@ export function createApp({ checkDatabase, webhooks, dashboard }: AppDependencie
 
   app.use('/api/webhooks', createWebhookRouter(webhooks));
   app.use('/api', dashboard);
+  if (dashboardFolder) {
+    app.use(
+      express.static(dashboardFolder, {
+        // No other page, for example an app from a PR, may show the dashboard inside itself.
+        setHeaders: (response) => {
+          response.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+        },
+      }),
+    );
+  }
   app.use((_request, response) => {
     response.status(404).json({ message: 'This address does not exist.' });
   });

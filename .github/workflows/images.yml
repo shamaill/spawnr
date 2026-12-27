@@ -1,0 +1,58 @@
+# Builds Spawnr's own images for the server, in the same way as the demo app's.
+name: Spawnr images
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        service: [api, worker]
+        platform:
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: amd64, runner: ubuntu-24.04 }
+    env:
+      SERVICE: ${{ matrix.service }}
+      ARCH: ${{ matrix.platform.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sign in to GitHub Container Registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push the image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-${SERVICE}:${GITHUB_SHA}-${ARCH}"
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --file "deploy/images/${SERVICE}.Dockerfile" --tag "$image" .
+          docker push "$image"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Sign in to GitHub Container Registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Join the ARM and Intel images
+        run: |
+          for service in api worker; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-${service}:${GITHUB_SHA}"
+            docker buildx imagetools create --tag "$image" "$image-arm64" "$image-amd64"
+          done

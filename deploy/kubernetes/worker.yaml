@@ -1,0 +1,84 @@
+# What the worker may do in Kubernetes: exactly the calls in worker/.../cluster.py and
+# the objects in manifests.py.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: worker
+  namespace: spawnr
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: spawnr-worker
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, create, delete]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [configmaps, services, limitranges]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: [get, list]
+  # The client opens this connection with GET, and Kubernetes also asks for "create".
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [get, create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, create]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [patch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, create, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: spawnr-worker
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: spawnr-worker
+subjects:
+  - { kind: ServiceAccount, name: worker, namespace: spawnr }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: spawnr
+spec:
+  replicas: 1
+  # Never two workers at the same time, so that nobody counts the free places twice.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+      annotations: { spawnr/settings: $SETTINGS_HASH }
+    spec:
+      serviceAccountName: worker
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: ghcr.io/shamaill/spawnr-worker:$COMMIT
+          env: [{ name: SPAWNR_INSIDE_CLUSTER, value: "true" }]
+          envFrom: [{ secretRef: { name: settings } }]
+          resources:
+            requests: { memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }

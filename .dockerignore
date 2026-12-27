@@ -1,0 +1,14 @@
+# Everything is left out, except what the images need. Secrets can never get in.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!api
+!dashboard
+!db
+!worker
+**/node_modules
+**/.venv
+**/.env*
+**/__pycache__
+**/dist

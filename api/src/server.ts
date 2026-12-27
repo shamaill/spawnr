@@ -31,6 +31,7 @@ const app = createApp({
     github: createGitHubGateway(config.github),
     dashboardUrl: config.dashboardUrl,
   }),
+  dashboardFolder: config.dashboardFolder,
 });
 
 app.listen(config.port, (error) => {
