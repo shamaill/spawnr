@@ -7,6 +7,7 @@ import {
   saveUse,
 } from '../api';
 import { Button, ErrorText, Loading, StatusLabel } from '../components/basics';
+import { Changes } from '../components/Changes';
 import { Copies } from '../components/Copies';
 import { Failure } from '../components/Failure';
 import { describeProgress, StatusScreen } from '../components/StatusScreen';
@@ -142,6 +143,7 @@ function Ready({ pullRequest, isBusy, start }: ContentProps) {
     <div className="space-y-8">
       {pullRequest.beforeNote && <ErrorText>{pullRequest.beforeNote}</ErrorText>}
       <Copies pullRequest={pullRequest} />
+      <Changes pullRequest={pullRequest} isBusy={isBusy} start={start} />
       <p>
         <button
           type="button"
