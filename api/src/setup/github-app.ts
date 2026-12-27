@@ -1,12 +1,7 @@
-import { createSign } from 'node:crypto';
+import { type AppKeys, createAppToken, request, send } from '../github/client.js';
 import { readId, readText, readValue } from '../webhooks/payload.js';
 
-const GITHUB_API = 'https://api.github.com';
-
-export interface AppKeys {
-  appId: string;
-  privateKey: string;
-}
+export type { AppKeys };
 
 export interface NewApp extends AppKeys {
   webhookSecret: string;
@@ -37,7 +32,7 @@ export function buildManifest(name: string, smeeUrl: string, setupUrl: string): 
     redirect_url: `${setupUrl}/created`,
     setup_url: `${setupUrl}/installed`,
     setup_on_update: true,
-    // For the login in milestone 4. The dashboard passes /api on to the API.
+    // The API moves the browser on from here to the dashboard's own address.
     callback_urls: ['http://localhost:5173/api/auth/github/callback'],
     public: false,
     default_permissions: {
@@ -106,42 +101,9 @@ async function listNames(token: string): Promise<string[]> {
   }
 }
 
-/** A short proof, signed with the private key, that a request comes from the App. */
-function createAppToken({ appId, privateKey }: AppKeys): string {
-  const now = Math.floor(Date.now() / 1000);
-  // One minute earlier, because the clocks of two computers are never equal.
-  const claims = { iat: now - 60, exp: now + 540, iss: appId };
-  const content = [{ alg: 'RS256', typ: 'JWT' }, claims]
-    .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
-    .join('.');
-  const signature = createSign('RSA-SHA256').update(content).sign(privateKey, 'base64url');
-  return `${content}.${signature}`;
-}
-
 function readList(value: unknown): unknown[] {
   if (!Array.isArray(value)) {
     throw new Error('GitHub sent an answer that is not a list.');
   }
   return value;
-}
-
-async function request(method: string, path: string, token?: string): Promise<unknown> {
-  const response = await send(method, path, token);
-  if (!response.ok) {
-    // Without the path, because it can contain the temporary code.
-    throw new Error(`GitHub refused a request during the setup: ${String(response.status)}.`);
-  }
-  return response.json();
-}
-
-function send(method: string, path: string, token?: string): Promise<Response> {
-  return fetch(`${GITHUB_API}${path}`, {
-    method,
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    signal: AbortSignal.timeout(20_000),
-  });
 }

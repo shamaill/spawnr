@@ -54,13 +54,14 @@ afterAll(async () => {
 });
 
 describe('migrations', () => {
-  it('creates the 7 tables from the spec', async () => {
+  it('creates the 8 tables from the spec', async () => {
     expect(await listTables()).toEqual([
       'comparisons',
       'jobs',
       'logs',
       'projects',
       'pull_requests',
+      'sessions',
       'users',
       'webhook_deliveries',
     ]);
@@ -98,6 +99,6 @@ describe('migrations', () => {
     expect(await listTables()).toEqual([]);
 
     await database.migrate('up');
-    expect(await listTables()).toHaveLength(7);
+    expect(await listTables()).toHaveLength(8);
   });
 });

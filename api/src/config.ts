@@ -1,16 +1,24 @@
+import type { GitHubSettings } from './github/gateway.js';
+
 export interface Config {
   databaseUrl: string;
   port: number;
   webhookSecret: string;
+  github: GitHubSettings;
+  /** The dashboard's address without a path, for example http://spawnr.localhost:5173. */
+  dashboardUrl: string;
 }
 
 const DEFAULT_PORT = 4000;
+const DEFAULT_DASHBOARD_URL = 'http://spawnr.localhost:5173';
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     databaseUrl: readDatabaseUrl(env),
     port: readPort(env),
-    webhookSecret: readWebhookSecret(env),
+    webhookSecret: readFromSetup(env, 'GITHUB_WEBHOOK_SECRET'),
+    github: readGitHubSettings(env),
+    dashboardUrl: readDashboardUrl(env),
   };
 }
 
@@ -38,11 +46,37 @@ export function readPort(env: NodeJS.ProcessEnv): number {
   return port;
 }
 
-// Without the secret, the API could not tell GitHub's events from forged ones.
-function readWebhookSecret(env: NodeJS.ProcessEnv): string {
-  const value = env.GITHUB_WEBHOOK_SECRET;
+function readGitHubSettings(env: NodeJS.ProcessEnv): GitHubSettings {
+  const encodedKey = readFromSetup(env, 'GITHUB_APP_PRIVATE_KEY_BASE64');
+  const privateKey = Buffer.from(encodedKey, 'base64').toString('utf8');
+  if (!privateKey.includes('PRIVATE KEY')) {
+    throw new Error('GITHUB_APP_PRIVATE_KEY_BASE64 is not a base64-encoded private key.');
+  }
+  return {
+    appId: readFromSetup(env, 'GITHUB_APP_ID'),
+    privateKey,
+    clientId: readFromSetup(env, 'GITHUB_CLIENT_ID'),
+    clientSecret: readFromSetup(env, 'GITHUB_CLIENT_SECRET'),
+  };
+}
+
+function readDashboardUrl(env: NodeJS.ProcessEnv): string {
+  const value = env.DASHBOARD_URL || DEFAULT_DASHBOARD_URL;
+  const url = URL.canParse(value) ? new URL(value) : null;
+  // The API compares this value with the Origin header, so it must have the same form.
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.origin !== value) {
+    throw new Error(
+      `DASHBOARD_URL must look like ${DEFAULT_DASHBOARD_URL}, without a path, but it is "${value}".`,
+    );
+  }
+  return value;
+}
+
+// The message contains only the name, because the values are secret.
+function readFromSetup(env: NodeJS.ProcessEnv, name: string): string {
+  const value = env[name];
   if (!value) {
-    throw new Error('GITHUB_WEBHOOK_SECRET is missing. Create the GitHub App: npm run github:setup');
+    throw new Error(`${name} is missing. Create the GitHub App: npm run github:setup`);
   }
   return value;
 }

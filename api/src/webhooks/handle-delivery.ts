@@ -1,4 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
+import { inTransaction } from '../database.js';
+import { addJob, cancelWaitingJobs } from '../jobs.js';
 import type {
   BuildFinished,
   PullRequestChanged,
@@ -18,25 +20,11 @@ export async function handleDelivery(
   deliveryId: string,
   event: SpawnrEvent,
 ): Promise<string> {
-  const client = await pool.connect();
-  let isBroken = false;
-  try {
-    await client.query('BEGIN');
-    const outcome = (await isNewDelivery(client, deliveryId))
-      ? await applyEvent(client, event)
-      : 'Ignored: this event was already received.';
-    await client.query('COMMIT');
-    return outcome;
-  } catch (error) {
-    await client.query('ROLLBACK').catch((rollbackError: unknown) => {
-      isBroken = true;
-      console.error('Could not undo a failed event:', rollbackError);
-    });
-    throw error;
-  } finally {
-    // true removes a connection from the pool that cannot be used again.
-    client.release(isBroken);
-  }
+  return inTransaction(pool, async (client) =>
+    (await isNewDelivery(client, deliveryId))
+      ? applyEvent(client, event)
+      : 'Ignored: this event was already received.',
+  );
 }
 
 async function isNewDelivery(client: PoolClient, deliveryId: string): Promise<boolean> {
@@ -153,23 +141,4 @@ async function finishBuild(
     outcomes.push(`PR ${String(number)}: added the job ${job}`);
   }
   return outcomes.join('; ');
-}
-
-async function cancelWaitingJobs(client: PoolClient, pullRequestId: string): Promise<void> {
-  await client.query(
-    `UPDATE jobs SET status = 'cancelled', finished_at = now()
-     WHERE pull_request_id = $1 AND status = 'queued'`,
-    [pullRequestId],
-  );
-}
-
-async function addJob(
-  client: PoolClient,
-  pullRequestId: string,
-  type: 'create' | 'update_after' | 'delete',
-): Promise<void> {
-  await client.query('INSERT INTO jobs (pull_request_id, type) VALUES ($1, $2)', [
-    pullRequestId,
-    type,
-  ]);
 }

@@ -1,6 +1,8 @@
 import pg from 'pg';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { createDashboardRouter } from './dashboard/router.js';
+import { createGitHubGateway } from './github/gateway.js';
 import { handleDelivery } from './webhooks/handle-delivery.js';
 
 const config = loadConfig(process.env);
@@ -24,6 +26,11 @@ const app = createApp({
     secret: config.webhookSecret,
     handleDelivery: (deliveryId, event) => handleDelivery(pool, deliveryId, event),
   },
+  dashboard: createDashboardRouter({
+    pool,
+    github: createGitHubGateway(config.github),
+    dashboardUrl: config.dashboardUrl,
+  }),
 });
 
 app.listen(config.port, (error) => {

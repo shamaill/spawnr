@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { Router } from 'express';
 import pg from 'pg';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +64,7 @@ function send(name: string, payload: unknown, options: SendOptions = {}) {
       secret: SECRET,
       handleDelivery: (id, event) => handleDelivery(pool, id, event),
     },
+    dashboard: Router(),
   });
   const call = request(app)
     .post('/api/webhooks/github')
@@ -128,6 +130,7 @@ describe('signature', () => {
     const app = createApp({
       checkDatabase: () => Promise.resolve(),
       webhooks: { secret: SECRET, handleDelivery: () => Promise.reject(new Error('not used')) },
+      dashboard: Router(),
     });
     expect((await request(app).post('/api/webhooks/github')).status).toBe(401);
   });

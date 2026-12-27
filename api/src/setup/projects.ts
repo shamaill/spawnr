@@ -1,10 +1,7 @@
 import type { Pool } from 'pg';
 import type { InstalledRepository, Owner } from './github-app.js';
 
-/**
- * Saves repositories as projects of the App's owner. Milestone 4 adds a form for
- * this. Until then, the setup page is the only way to add a project.
- */
+/** Saves repositories as projects of the App's owner. The dashboard has a form for more. */
 export async function saveProjects(
   pool: Pool,
   owner: Owner,
