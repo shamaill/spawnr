@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+      // No other page, for example an app from a PR, may show the dashboard inside itself.
+      headers: { 'Content-Security-Policy': "frame-ancestors 'none'" },
       proxy: { '/api': `http://localhost:${apiPort}` },
     },
     test: {

@@ -1,1 +1,7 @@
 @import 'tailwindcss';
+
+/* Tailwind's sizes follow this value, so one line makes everything larger. The
+   page is shown on a projector, where 16px is hard to read. */
+html {
+  font-size: 19px;
+}
