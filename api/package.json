@@ -3,15 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "tsc --project tsconfig.build.json",
     "dev": "tsx watch --env-file=../.env src/server.ts",
     "events": "tsx --env-file=../.env src/forward-events.ts",
     "demo": "tsx --env-file=../.env src/demo/main.ts",
     "setup": "tsx --env-file=../.env src/setup/main.ts",
+    "setup:aws": "tsx --env-file=../.env.aws src/setup/main.ts aws",
     "test": "vitest run",
     "typecheck": "tsc --project tsconfig.json"
   },
   "dependencies": {
     "express": "^5.3.0",
+    "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {

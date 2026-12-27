@@ -22,18 +22,29 @@ export interface InstalledRepository {
   hasSpawnrFile: boolean;
 }
 
+export interface AppAddresses {
+  /** Where GitHub sends its events. */
+  webhookUrl: string;
+  /** Where GitHub sends the browser after the login. */
+  callbackUrl: string;
+  /** This setup page. */
+  setupUrl: string;
+}
+
 /** The settings of the GitHub App, from section 6 of the spec. */
-export function buildManifest(name: string, smeeUrl: string, setupUrl: string): object {
+export function buildManifest(
+  name: string,
+  { webhookUrl, callbackUrl, setupUrl }: AppAddresses,
+): object {
   return {
     name,
     url: 'https://github.com/shamaill/spawnr',
     description: 'Shows a pull request before and after, side by side.',
-    hook_attributes: { url: smeeUrl, active: true },
+    hook_attributes: { url: webhookUrl, active: true },
     redirect_url: `${setupUrl}/created`,
     setup_url: `${setupUrl}/installed`,
     setup_on_update: true,
-    // The API moves the browser on from here to the dashboard's own address.
-    callback_urls: ['http://localhost:5173/api/auth/github/callback'],
+    callback_urls: [callbackUrl],
     public: false,
     default_permissions: {
       pull_requests: 'write',

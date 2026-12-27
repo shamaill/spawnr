@@ -19,8 +19,13 @@ const DEMO = { fullName: 'student/food', installationId: 5, hasSpawnrFile: true 
 function createDependencies() {
   return {
     keys: null,
-    smeeUrl: 'https://smee.io/test',
-    setupUrl: 'http://localhost:4010',
+    addresses: {
+      webhookUrl: 'https://smee.io/test',
+      callbackUrl: 'http://localhost:5173/api/auth/github/callback',
+      setupUrl: 'http://localhost:4010',
+    },
+    settingsFile: '.env',
+    namePrefix: 'Spawnr',
     readNewApp: vi.fn(() => Promise.resolve(NEW_APP)),
     readApp: vi.fn(() => Promise.resolve({ slug: 'spawnr-test', owner: OWNER })),
     listInstalledRepositories: vi.fn(() => Promise.resolve([DEMO])),
@@ -47,6 +52,8 @@ describe('setup page', () => {
     expect(manifest).toMatchObject({
       public: false,
       hook_attributes: { url: 'https://smee.io/test' },
+      callback_urls: ['http://localhost:5173/api/auth/github/callback'],
+      redirect_url: 'http://localhost:4010/created',
       default_events: ['pull_request', 'workflow_run'],
       default_permissions: {
         pull_requests: 'write',

@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Everything Spawnr uses on AWS. Deleting this stack deletes all of it.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Gets the budget alerts.
+  WebSource:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: Who may open ports 80 and 443. The HTTP-01 check needs everybody.
+  # Fixed on purpose. "The newest image" would change with every Ubuntu release, and
+  # the next update of this stack would then replace the server and its data.
+  UbuntuImage:
+    Type: AWS::EC2::Image::Id
+    Default: ami-08db530dfbc390a60
+    Description: Ubuntu 24.04 for Intel in ap-southeast-2.
+
+Resources:
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Spawnr web traffic only. There is no SSH.
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref WebSource }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref WebSource }
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # Lets Systems Manager run commands here, and the server read its settings
+        # from Parameter Store. Nothing else.
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref ServerRole]
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: m7i-flex.large
+      ImageId: !Ref UbuntuImage
+      IamInstanceProfile: !Ref ServerProfile
+      SecurityGroupIds: [!GetAtt Firewall.GroupId]
+      MetadataOptions:
+        # One network step only: a container is one step further away, so code from a
+        # PR cannot get the server's AWS access.
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      Tags:
+        - { Key: Name, Value: spawnr }
+
+  FixedAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Server
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: spawnr
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 20, Unit: USD }
+        CostTypes:
+          # Credits pay for everything on the Free plan. If they were counted, the
+          # cost would always be 0 and the alert would never come.
+          IncludeCredit: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 50
+          Subscribers:
+            - { SubscriptionType: EMAIL, Address: !Ref AlertEmail }
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 100
+          Subscribers:
+            - { SubscriptionType: EMAIL, Address: !Ref AlertEmail }
+
+Outputs:
+  ServerId:
+    Value: !Ref Server
+  Address:
+    Value: !Ref FixedAddress

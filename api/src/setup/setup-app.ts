@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import {
+  type AppAddresses,
   type AppKeys,
   buildManifest,
   type InstalledRepository,
@@ -11,8 +12,11 @@ import {
 export interface SetupDependencies {
   /** The keys of an App that already exists. */
   keys: AppKeys | null;
-  smeeUrl: string;
-  setupUrl: string;
+  addresses: AppAddresses;
+  /** The file that keeps the keys. */
+  settingsFile: string;
+  /** Starts the name of the App. */
+  namePrefix: string;
   readNewApp: (code: string) => Promise<NewApp>;
   readApp: (keys: AppKeys) => Promise<{ slug: string; owner: Owner }>;
   listInstalledRepositories: (keys: AppKeys) => Promise<InstalledRepository[]>;
@@ -85,14 +89,17 @@ export function createSetupApp(dependencies: SetupDependencies): Express {
   return app;
 }
 
-function renderCreatePage({ smeeUrl, setupUrl }: SetupDependencies, state: string): string {
+function renderCreatePage(
+  { addresses, settingsFile, namePrefix }: SetupDependencies,
+  state: string,
+): string {
   // The name must be free on all of GitHub, so a random ending avoids a refusal.
-  const name = `Spawnr-${randomBytes(3).toString('hex')}`;
-  const manifest = JSON.stringify(buildManifest(name, smeeUrl, setupUrl));
+  const name = `${namePrefix}-${randomBytes(3).toString('hex')}`;
+  const manifest = JSON.stringify(buildManifest(name, addresses));
   return renderPage(
     'Step 1 of 2: create the GitHub App',
     `<p>GitHub opens with everything filled in. Choose <b>Create GitHub App</b> there.
-     The keys are saved in your .env file and are never shown.</p>
+     The keys are saved in your ${escape(settingsFile)} file and are never shown.</p>
      <form action="https://github.com/settings/apps/new?state=${state}" method="post">
        <input type="hidden" name="manifest" value="${escape(manifest)}">
        <button>Create the GitHub App</button>

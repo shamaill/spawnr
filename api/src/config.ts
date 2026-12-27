@@ -7,6 +7,8 @@ export interface Config {
   github: GitHubSettings;
   /** The dashboard's address without a path, for example http://spawnr.localhost:5173. */
   dashboardUrl: string;
+  /** Only set on the server. */
+  dashboardFolder: string | undefined;
 }
 
 const DEFAULT_PORT = 4000;
@@ -19,6 +21,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     webhookSecret: readFromSetup(env, 'GITHUB_WEBHOOK_SECRET'),
     github: readGitHubSettings(env),
     dashboardUrl: readDashboardUrl(env),
+    dashboardFolder: env.DASHBOARD_FOLDER || undefined,
   };
 }
 
@@ -60,7 +63,7 @@ function readGitHubSettings(env: NodeJS.ProcessEnv): GitHubSettings {
   };
 }
 
-function readDashboardUrl(env: NodeJS.ProcessEnv): string {
+export function readDashboardUrl(env: NodeJS.ProcessEnv): string {
   const value = env.DASHBOARD_URL || DEFAULT_DASHBOARD_URL;
   const url = URL.canParse(value) ? new URL(value) : null;
   // The API compares this value with the Origin header, so it must have the same form.
