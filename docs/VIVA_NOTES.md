@@ -154,3 +154,114 @@ A test PR stayed at "building" for ever. It had a merge conflict, and then GitHu
 - Anyone who knows the smee.io address can read the events. The demo repository is public, so they contain nothing secret.
 - One worker does one job at a time, so a second PR waits until the first is ready.
 - The limit of 3 PRs and the clean-up check come in milestone 6.
+
+## Milestone 4: Dashboard with Before and After view
+
+### What it does
+
+A reviewer signs in with GitHub, chooses a PR and uses both versions of the app on one page. Every state of the copies has its own screen.
+
+### Words to know
+
+| Word | Meaning |
+| --- | --- |
+| iframe | A page shown inside another page. Each copy is in one |
+| Cookie | A small text that the browser saves and sends back to the same address |
+| Site | The part of an address that browsers use to decide which pages belong together |
+| OAuth | Signing in through GitHub without giving us the password |
+| Session | Remembers that a browser is signed in |
+| Polling | Asking again and again. Our page asks every 3 seconds while something runs |
+
+### Where the code is
+
+| File | Job |
+| --- | --- |
+| `api/src/auth/` | Login, sessions and the check of every request |
+| `api/src/github/access.ts` | Remembers for a minute whether a user has write access |
+| `api/src/dashboard/actions.ts` | Decides whether a button may be used, and adds the job |
+| `dashboard/src/pages/PullRequest.tsx` | The main page |
+| `dashboard/src/components/Copies.tsx` | Both apps, in columns or tabs |
+
+### Likely questions
+
+**What was the hardest problem?**
+In our first test, the app appeared in the page but the cart stayed empty. The browser saw the dashboard and the copy as different sites and did not send the cart's cookie. Now all addresses end in `spawnr.localhost`, so they are one site. The app itself did not need a change.
+
+**How does the login work?**
+GitHub asks the user and sends them back with a code that works once. The API exchanges it for the user's name and ID. Then it creates a random token for the browser and saves only its hash.
+
+**Why save only a hash?**
+A hash cannot be turned back into the token. If somebody copied our database, they could not sign in with it.
+
+**Who can open a project?**
+Only users with write access to the repository. The API asks GitHub on every request, but uses an answer for one minute.
+
+**A copy runs code from a PR. Can it press buttons in Spawnr?**
+No. The browser adds the address of the sender to every such request, and a page cannot change that. The API accepts changes only from the dashboard's own address. A copy also never receives the login cookie.
+
+**Why polling and not WebSockets?**
+It is simpler and a delay of 3 seconds does not matter, because the jobs take about a minute.
+
+**Can the API start copies now?**
+No. A button only adds a job to the database. Only the worker talks to Kubernetes.
+
+### Known limits
+
+- After somebody loses access on GitHub, the page works for one more minute, or up to an hour if GitHub cannot be reached.
+- The cart is a cookie in the browser. A reset restores the database but does not empty the cart.
+
+## Milestone 5: Database changes view
+
+### What it does
+
+"Compare now" reads both databases and lists what is different: rows, values and the structure. "Reset data" gives both copies the same fresh test data.
+
+### How a comparison works
+
+1. The button adds a `compare` job. The worker takes it.
+2. In each copy, the worker runs `psql` inside the database pod and reads the structure and all rows.
+3. It matches the rows by primary key and compares the values.
+4. It leaves out the columns in `ignore_columns`, such as times, because they always differ.
+5. It saves the result as JSON, and the page shows it.
+
+### Where the code is
+
+| File | Job |
+| --- | --- |
+| `worker/src/spawnr_worker/snapshot.py` | Reads one database |
+| `worker/src/spawnr_worker/comparison.py` | Finds the differences. It needs no database, so it is easy to test |
+| `dashboard/src/components/Changes.tsx` | Shows the result |
+
+### Likely questions
+
+**Why does Spawnr not say which version is right?**
+It cannot know what the developer wanted. A lower total can be a fix or a bug. It shows the difference, and a person decides.
+
+**How are rows matched?**
+By primary key. Both databases start equal and give out the same IDs, so order 1 in Before belongs to order 1 in After. This works only if the reviewer does the same actions in the same order, and the page says so.
+
+**Why are all values read as text?**
+Then nothing is rounded on the way, and every type works in the same way. Numbers are compared with exact decimals.
+
+**How do you show the difference between NULL and an empty text?**
+With words: "NULL", "empty text" and "no row". Otherwise all three would look like an empty cell.
+
+**What happens with very large tables?**
+The page shows at most 500 differences per table and says that there are more. The worker still reads all rows, which is fine for test data but not for millions of rows.
+
+**Could a PR attack the comparison with a strange table name?**
+Names of tables and columns come from the PR, so we treat them as outside input. The library `psycopg` quotes them. The transaction is also read-only, and a test uses such a name.
+
+**What if an order is saved during the comparison?**
+Each database is read in one transaction that sees a single moment, so the result is consistent inside each copy.
+
+**What was the hardest problem?**
+A test with exactly 501 differences showed that our code lost the last one and did not say that there were more. We corrected the code, not the test.
+
+**How do you know that the result is right?**
+All ten cases from our spec have known answers and run on a real PostgreSQL. Another test starts two real copies, places the coupon order in both and expects exactly one changed row.
+
+### Known limits
+
+- Random IDs or a different order of actions make equal rows look different.
+- Tables without a primary key are not compared. The page names them.

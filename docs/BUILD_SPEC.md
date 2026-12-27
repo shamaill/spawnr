@@ -159,6 +159,7 @@ Users sign in with GitHub. A user can open a project only if GitHub says they ha
 | Table | Main columns |
 | --- | --- |
 | `users` | id, github_id, username, avatar_url |
+| `sessions` | token_hash, user_id, expires_at |
 | `projects` | id, repo_full_name, installation_id, created_by |
 | `pull_requests` | id, project_id, number, title, author, before_sha, after_sha, status, is_open, error, before_note, before_url, after_url, github_comment_id, commented_at, last_used_at, updated_at |
 | `jobs` | id, pull_request_id, type, status, attempts, error, created_at, started_at, finished_at |
@@ -245,7 +246,9 @@ Result format:
 }
 ```
 
-`change` for a row is `changed`, `only_before` or `only_after`.
+`change` for a row is `changed`, `only_before` or `only_after`. A row on one side only lists the values of that side.
+
+`change` in `structure` is `added`, `removed` or `changed`. A changed column also has its types in `before` and `after`. For a table on one side only, `column` is `null`.
 
 **Known limit:** rows match only if the reviewer does the same actions in the same order in both copies. Show this as a short tip in the dashboard.
 

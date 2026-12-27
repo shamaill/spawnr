@@ -27,6 +27,8 @@ _TIMEOUT = urllib3.Timeout(connect=10, read=30)
 # A token is replaced this many seconds before it stops working.
 _TOKEN_MARGIN = 300
 _TOKEN_LIFETIME = 3600
+# Two files for each PR. The limit only keeps the memory small.
+_MAX_FILES = 100
 
 
 class GitHubError(SpawnrError):
@@ -51,6 +53,10 @@ class GitHubApp:
         self._api = api
         self._http = urllib3.PoolManager(timeout=_TIMEOUT, retries=False)
         self._tokens: dict[tuple[int, str], tuple[str, float]] = {}
+        # A commit never changes, so its files are read only once. A comparison and a
+        # reset then also work while GitHub cannot be reached.
+        self._files: dict[tuple[str, str, str], str] = {}
+        self._commits: set[tuple[str, str]] = set()
 
     def repository(self, installation_id: int, name: str) -> "Repository":
         return Repository(self, installation_id, name)
@@ -85,6 +91,20 @@ class GitHubApp:
             )
         return response.data
 
+    def known_file(self, repository: str, commit: str, path: str) -> str | None:
+        return self._files.get((repository, commit, path))
+
+    def remember_file(self, repository: str, commit: str, path: str, text: str) -> None:
+        if len(self._files) >= _MAX_FILES:
+            self._files.pop(next(iter(self._files)))
+        self._files[(repository, commit, path)] = text
+
+    def knows_commit(self, repository: str, commit: str) -> bool:
+        return (repository, commit) in self._commits
+
+    def remember_commit(self, repository: str, commit: str) -> None:
+        self._commits.add((repository, commit))
+
     def token_for(self, installation_id: int, repository: str) -> str:
         key = (installation_id, repository)
         token, expires = self._tokens.get(key, ("", 0.0))
@@ -117,9 +137,18 @@ class Repository:
     # Files
 
     def require_commit(self, commit: str) -> None:
-        self._get(f"/git/commits/{check_commit(commit)}")
+        if not self._app.knows_commit(self._name, commit):
+            self._get(f"/git/commits/{check_commit(commit)}")
+            self._app.remember_commit(self._name, commit)
 
     def read_file(self, commit: str, path: str) -> str:
+        text = self._app.known_file(self._name, commit, path)
+        if text is None:
+            text = self._download_file(commit, path)
+            self._app.remember_file(self._name, commit, path, text)
+        return text
+
+    def _download_file(self, commit: str, path: str) -> str:
         try:
             content = self._request(
                 "GET",

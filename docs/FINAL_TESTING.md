@@ -143,3 +143,72 @@ cd ~/Downloads/Spawnr
 npm test
 npm run check
 ```
+
+## Milestone 4: Dashboard
+
+Start everything with `npm run demo` and wait for `[demo] Ready`. Use Chrome.
+
+### 1. Sign in
+
+Open <http://spawnr.localhost:5173> and choose the button to sign in with GitHub. **This is the only step that could not be tested automatically, because it needs your GitHub login.**
+
+Expected: GitHub asks once for permission. Then you see your projects.
+
+### 2. Open the PR
+
+Choose `food-delivery-demo`, then PR 1.
+
+Expected: Before on the left and After on the right, each with the working app.
+
+### 3. Place an order in both copies
+
+Follow 0:30 in `docs/DEMO_SCRIPT.md`.
+
+Expected: total Rs 1,000 in Before and Rs 900 in After.
+
+### 4. Delete and start again
+
+Choose **Delete both copies** at the bottom, then **Start again**.
+
+Expected: clear screens for deleting, deleted and starting. After about a minute both apps are back.
+
+### 5. A narrow window
+
+Make the window narrow.
+
+Expected: two tabs, Before and After, instead of two columns.
+
+### 6. Without a login
+
+Open <http://spawnr.localhost:5173/#/prs/1> in an incognito window.
+
+Expected: only the login page.
+
+## Milestone 5: Database changes
+
+### 1. The coupon example
+
+Follow `docs/DEMO_SCRIPT.md` from the beginning.
+
+Expected: one row in the table `orders`, with total 1000 and 900, and discount 0 and 100.
+
+### 2. No differences
+
+Choose **Reset data**. When both apps are back, choose **Compare now**.
+
+Expected: "No differences found."
+
+### 3. A row on one side only
+
+Place an order only in After and compare.
+
+Expected: the rows of this order "exist only in After", and the cells of Before say "no row".
+
+### 4. Automatic tests
+
+```sh
+npm test
+npm run check
+```
+
+The ten cases from the spec are in `worker/tests/test_comparison.py`. `npm run test:cluster` also compares two real copies. Delete the copies of PR 1 on the page first, and start them again afterwards.

@@ -66,6 +66,8 @@ Keep this list correct. Run every command from the project root.
 First-time setup: install k3d with `brew install k3d`, open Docker Desktop, run `npm install`, run `uv sync --directory worker`, then copy `.env.example` to `.env` and fill in the first four values. Then run `npm run github:setup` once, which fills in the GitHub values.
 
 - Start everything locally: `npm run dev` (starts PostgreSQL and the cluster, applies migrations, then runs the API, dashboard, worker and event forwarding)
+- Start the local demo with PR 1: `npm run demo` (like `npm run dev`, but it also waits until both copies answer and prints the page's address)
+- Reset the local demo: `npm run demo:reset` (restores the test data in both copies; Spawnr must be running). The steps are in `docs/DEMO_SCRIPT.md`
 - Create and install the GitHub App: `npm run github:setup` (opens a local page on port 4010; run it again to add repositories)
 - Run API tests: `npm run test:api` (PostgreSQL must be running: `npm run db:start`)
 - Run dashboard tests: `npm run test:dashboard`
@@ -75,5 +77,5 @@ First-time setup: install k3d with `brew install k3d`, open Docker Desktop, run 
 - Build and load the demo images: `npm run images:load -- <owner/repo> <clone> <commit> [<commit> ...]`
 - Run only the worker: `npm run worker -- run`
 - Create, reset or delete copies by hand, without GitHub: `npm run worker -- create|reset|delete --repo <owner/repo> --pr <number>`, and for create and reset also `--before <commit> --after <commit> --clone <clone>`
-- Run the tests on the real cluster: `npm run test:cluster` (about 3 minutes; needs the cluster and the images of `main` and `fix-coupon`; delete other copies first)
+- Run the tests on the real cluster: `npm run test:cluster` (about 4 minutes; needs the cluster and the images of `main` and `fix-coupon`; delete other copies first)
 - Check types and lint: `npm run check`

@@ -161,7 +161,8 @@ At the start of each milestone, the coding agent reads this file and decides the
 
 - **Problem:** The database has no place to store login sessions.
 - **Suggestion:** Add a `sessions` table in a new migration.
-- **Status:** open
+- **Status:** decided
+- **Decision:** The browser gets a random token in a cookie that JavaScript cannot read. The new table `sessions` holds only the token's SHA-256 hash, so a copy of the database does not let anybody sign in. A login lasts 7 days. The user's GitHub token is used once, to read who they are, and is not saved.
 
 ### 4.2 The demo app is not tested inside an iframe
 
@@ -170,6 +171,67 @@ At the start of each milestone, the coding agent reads this file and decides the
 - **Status:** decided
 - **Tested on 27 December 2026 in Chrome 159:** with the dashboard on `localhost` and the copies on `<namespace>.localhost`, the app was shown but the cart stayed empty. Browsers treat these names as different sites.
 - **Decision:** Everything shares one parent name. Locally the dashboard is `http://spawnr.localhost:5173` and the copies are `http://<namespace>.spawnr.localhost:8090`. The cart then works in both copies, even when Chrome blocks third-party cookies, and the demo app needs no change. On AWS the dashboard and the copies must also share a parent domain, for example `spawnr.example.com` and `*.spawnr.example.com`.
+
+### 4.3 How write access is checked
+
+- **Problem:** The spec asks for write access, but not how or how often it is checked. The page asks for the status every 3 seconds, and GitHub limits the number of questions.
+- **Status:** decided
+- **Decision:** The API asks GitHub as the App and uses the answer for one minute. If GitHub cannot be reached, it uses the last answer for up to one hour. Somebody who loses access can therefore still open the project for a minute, or for an hour while GitHub is unreachable.
+
+### 4.4 The copies run code from the PR on the dashboard's own site
+
+- **Problem:** Because of decision 4.2, the browser treats the dashboard and the copies as one site and sends the login cookie to the dashboard even when a copy asks for it. Code in a PR could try to press buttons in the reviewer's name.
+- **Status:** decided
+- **Decision:** The API refuses every change whose `Origin` header is not the dashboard's address. A browser sets this header itself, and a page cannot change it. The login cookie belongs to the dashboard's exact name, so the copies never receive it.
+
+### 4.5 The login address
+
+- **Problem:** The GitHub App knows only the callback address on `localhost`, but the dashboard now runs on `spawnr.localhost`.
+- **Status:** decided
+- **Decision:** The API accepts the callback on `localhost` and moves the browser on to the dashboard's address. The App's settings on GitHub need no change.
+
+### 4.6 When a button may be used
+
+- **Problem:** The spec does not say what happens when somebody presses a button at the wrong moment.
+- **Status:** decided
+- **Decision:** Compare and reset need the status `ready`. "Start again" needs `deleted` or `failed` and an open PR. A second click while the job waits or runs changes nothing. Reset and delete cancel a waiting comparison. Everything else gets a clear message.
+
+## Milestone 5: Database changes view
+
+### 5.1 Details of the result that the spec does not name
+
+- **Status:** decided
+- **Decision:**
+  - A table on one side only has `"column": null` in `structure`.
+  - A changed column also shows its old and new type.
+  - A row on one side only lists only the values of that side.
+  - All values are text, exactly as PostgreSQL shows them.
+  - Whole and decimal numbers are compared exactly by value, so 1000 and 1000.00 are equal.
+  - A table whose primary key differs between the copies is skipped with this reason.
+  - `jsonb` sorts the names of the columns itself, so they can appear in another order than in the table.
+
+### 5.2 A comparison that fails
+
+- **Problem:** The spec sets the PR to `failed` when a job fails, but a comparison changes nothing.
+- **Status:** decided
+- **Decision:** The copies stay `ready`, and the page shows why the comparison did not finish.
+
+### 5.3 Old comparisons
+
+- **Problem:** After a reset or a new commit, the saved comparison describes data that no longer exists.
+- **Status:** decided
+- **Decision:** It is deleted when such a job starts.
+
+### 5.4 Comparing without a connection to GitHub
+
+- **Problem:** `ignore_columns` is in `spawnr.yml`, so every comparison would need GitHub.
+- **Status:** decided
+- **Decision:** The worker remembers files of a fixed commit until it stops, because they can never change. A comparison or reset then also works while GitHub cannot be reached.
+
+### 5.5 Commands for the demo
+
+- **Status:** decided
+- **Decision:** `npm run demo` and `npm run demo:reset` work with PR 1 of the demo app. They add the same jobs as the buttons on the page. On a Mac, `npm run demo` also uses the built-in `caffeinate`, so the computer does not fall asleep. A closed lid still puts it to sleep.
 
 ## Milestone 6: AWS
 

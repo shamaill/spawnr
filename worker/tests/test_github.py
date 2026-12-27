@@ -76,15 +76,32 @@ def repository(server: FakeServer) -> Repository:
 
 
 def test_signs_in_as_the_app_and_uses_one_token(server: FakeServer, repository: Repository) -> None:
-    server.answers[f"GET /repos/student/food/contents/spawnr.yml?ref={BASE}"] = (200, "version: 1")
+    for file, text in {"spawnr.yml": "version: 1", "seed.sql": "SELECT 1"}.items():
+        server.answers[f"GET /repos/student/food/contents/{file}?ref={BASE}"] = (200, text)
 
     assert repository.read_file(BASE, "spawnr.yml") == "version: 1"
-    repository.read_file(BASE, "spawnr.yml")
+    assert repository.read_file(BASE, "seed.sql") == "SELECT 1"
 
     (_, proof, body), first, second = server.requests
     assert jwt.decode(proof, KEY.public_key(), algorithms=["RS256"])["iss"] == "12"
     assert body == {"repositories": ["food"]}
     assert first[1] == second[1] == "short-lived"
+
+
+def test_known_files_and_commits_need_no_connection(server: FakeServer) -> None:
+    app = GitHubApp(GitHubConfig(12, PEM), f"http://127.0.0.1:{server.server_port}")
+    server.answers[f"GET /repos/student/food/contents/spawnr.yml?ref={BASE}"] = (200, "version: 1")
+    server.answers[f"GET /repos/student/food/git/commits/{HEAD}"] = (200, {})
+    app.repository(7, "student/food").read_file(BASE, "spawnr.yml")
+    app.repository(7, "student/food").require_commit(HEAD)
+
+    app._api = "http://127.0.0.1:1"  # Nothing answers here.
+    assert app.repository(7, "student/food").read_file(BASE, "spawnr.yml") == "version: 1"
+    app.repository(7, "student/food").require_commit(HEAD)
+    # Another repository or commit never gets the remembered file.
+    for name, commit in (("student/other", BASE), ("student/food", HEAD)):
+        with pytest.raises(GitHubError, match="could not be reached"):
+            app.repository(7, name).read_file(commit, "spawnr.yml")
 
 
 def test_explains_a_missing_file(repository: Repository) -> None:
