@@ -8,10 +8,12 @@ from database import temporary_database
 from test_inputs import VALID_YAML
 from test_store import Database, add_job, add_pull_request, db, skip_pause
 
+from spawnr_worker.cluster import ClusterError
 from spawnr_worker.copies import AppSource, CopyError, Report
 from spawnr_worker.github import BeforeVersion, GitHubError
 from spawnr_worker.models import Commits, PullRequest, Side
 from spawnr_worker.runner import Runner
+from spawnr_worker.snapshot import Table
 from spawnr_worker.store import PullRequestRow, Store
 
 __all__ = ["db"]
@@ -78,6 +80,16 @@ class FakeManager:
 
     def reset(self, pr: PullRequest, commits: Commits, source: AppSource) -> None:
         self._step("reset")
+
+    def read_databases(self, pr: PullRequest) -> dict[Side, dict[str, Table]]:
+        self._step("read_databases")
+        columns = {"id": "integer NOT NULL", "total": "integer", "created_at": "text"}
+
+        def orders(total: str, time: str) -> dict[str, Table]:
+            rows: list[dict[str, str | None]] = [{"id": "1", "total": total, "created_at": time}]
+            return {"orders": Table("public", "orders", columns, ("id",), rows)}
+
+        return {"before": orders("1000", "10:00"), "after": orders("900", "10:01")}
 
     def delete(self, pr: PullRequest) -> bool:
         self._step("delete")
@@ -250,3 +262,57 @@ def test_an_old_job_does_not_start_for_a_closed_or_unbuilt_pull_request(
 
     assert world.last_job()[0] == "cancelled"
     assert world.manager.calls == []
+
+
+def _comparisons(world: World) -> list[Any]:
+    return [row[0] for row in world.db.execute("SELECT result FROM comparisons").fetchall()]
+
+
+def test_compare_saves_the_result_without_the_ignored_columns(world: World) -> None:
+    world.run("create")
+    row = world.run("compare")
+
+    total = {"total": {"before": "1000", "after": "900"}}
+    assert _comparisons(world) == [
+        {
+            "structure": [],
+            "tables": [
+                {
+                    "name": "orders",
+                    "truncated": False,
+                    "rows": [{"key": {"id": "1"}, "change": "changed", "columns": total}],
+                }
+            ],
+            "skipped": [],
+        }
+    ]
+    assert row.status == "ready"
+    # The copies did not change, so the comment on GitHub stays as it is.
+    assert len(world.github.comments) == 3
+
+
+def test_a_failed_comparison_keeps_the_copies_ready(world: World) -> None:
+    world.run("create")
+    world.manager.error = ClusterError("psql in database failed")
+    world.run("compare")
+    for _ in range(2):
+        skip_pause(world.db)
+        world.runner.run_once()
+
+    assert world.last_job() == ("failed", 3, "psql in database failed")
+    assert world.row().status == "ready"
+
+
+@pytest.mark.parametrize("job", ["reset", "update_after", "create"])
+def test_new_data_removes_the_old_comparison(world: World, job: str) -> None:
+    world.run("create")
+    world.run("compare")
+    world.run(job)
+    assert _comparisons(world) == []
+
+
+def test_nothing_is_compared_while_the_copies_are_not_ready(world: World) -> None:
+    world.run("create")
+    world.change("status = 'failed'")
+    world.run("compare")
+    assert world.last_job()[0] == "cancelled"

@@ -6,7 +6,7 @@ own migrations, so both start with the same rows.
 """
 
 import secrets
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
@@ -18,6 +18,7 @@ from spawnr_worker.cluster import Cluster
 from spawnr_worker.config import BaseUrl
 from spawnr_worker.errors import SpawnrError
 from spawnr_worker.models import SIDES, Commits, Copy, PullRequest, Side
+from spawnr_worker.snapshot import Table, read_snapshot
 
 APP_CONFIG_FILE = "spawnr.yml"
 # Kubernetes refuses a ConfigMap above 1 MiB. The rest is room for its own fields.
@@ -105,6 +106,20 @@ class CopyManager:
         for copy in copies:
             with self._keep_logs(copy):
                 self._reset_copy(copy, commits, source)
+
+    def read_databases(self, pull_request: PullRequest) -> dict[Side, dict[str, Table]]:
+        """The structure and all rows of both copies. Changes nothing."""
+        snapshots = {}
+        for side in SIDES:
+            self._report(f"{side}: reading the database")
+            snapshots[side] = read_snapshot(self._sql_runner(pull_request.namespace(side)))
+        return snapshots
+
+    def _sql_runner(self, namespace: str) -> Callable[[Sequence[str]], str]:
+        def run(commands: Sequence[str]) -> str:
+            return self._cluster.run_in_pod(namespace, "database", read_command(commands))
+
+        return run
 
     def delete(self, pull_request: PullRequest) -> bool:
         """Deletes both copies. Returns False when there was nothing to delete."""
@@ -223,6 +238,14 @@ class CopyManager:
                 logs = {"worker": f"The logs could not be read: {log_error}"}
             message = f"The {copy.side} copy failed: {error}"
             raise CopyError(message, copy.namespace, copy.side, logs) from error
+
+
+def read_command(commands: Sequence[str]) -> list[str]:
+    """psql prints only the values: no headers (-t), no table lines (-A) and no
+    messages such as BEGIN (-q). -X ignores personal settings."""
+    command = ["psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"]
+    command += ["-U", manifests.DATABASE_USER, "-d", manifests.DATABASE_NAME]
+    return command + [part for text in commands for part in ("-c", text)]
 
 
 def _copies(pull_request: PullRequest, commits: Commits) -> list[Copy]:

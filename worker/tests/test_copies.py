@@ -65,6 +65,9 @@ class FakeCluster:
             raise ClusterError(f"{name} failed.")
 
     def run_in_pod(self, namespace: str, service: str, command: Sequence[str]) -> str:
+        if "-t" in command:
+            self._note(namespace, "read")
+            return ""
         self._note(namespace, "seed" if "-f" in command else "empty database")
         return ""
 
@@ -177,3 +180,11 @@ def test_after_is_not_replaced_without_a_matching_before(manager: CopyManager) -
     with pytest.raises(SpawnrError, match="Create the copies first"):
         manager.replace_after(PULL_REQUEST, COMMITS, SOURCE)
     assert not manager.is_running(PULL_REQUEST, "before", COMMITS.before)
+
+
+def test_reading_the_databases_changes_nothing(manager: CopyManager, cluster: FakeCluster) -> None:
+    manager.create(PULL_REQUEST, COMMITS, SOURCE)
+    cluster.calls.clear()
+
+    assert manager.read_databases(PULL_REQUEST) == {"before": {}, "after": {}}
+    assert cluster.calls == [("before", "read"), ("after", "read")]

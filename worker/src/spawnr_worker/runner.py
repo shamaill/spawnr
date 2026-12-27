@@ -7,15 +7,22 @@ from typing import NoReturn, Protocol
 
 import psycopg
 
+from spawnr_worker.app_config import parse_app_config
 from spawnr_worker.comment import render_comment
-from spawnr_worker.copies import CopyError, CopyManager, Report, read_app_source
+from spawnr_worker.comparison import compare
+from spawnr_worker.copies import (
+    APP_CONFIG_FILE,
+    CopyError,
+    CopyManager,
+    Report,
+    read_app_source,
+)
 from spawnr_worker.errors import SpawnrError
 from spawnr_worker.github import GitHubApp, Repository
 from spawnr_worker.models import Commits
 from spawnr_worker.store import JOB_TIMEOUT_MINUTES, MAX_ATTEMPTS, Job, PullRequestRow, Store
 
-# "compare" follows in milestone 5. Until then, nothing adds such a job.
-JOB_TYPES = ("create", "update_after", "reset", "delete")
+JOB_TYPES = ("create", "update_after", "reset", "compare", "delete")
 
 _POLL_SECONDS = 2.0
 _RECONNECT_SECONDS = 5.0
@@ -90,7 +97,8 @@ class Runner:
         if not is_current:
             self._store.end_job(job, "cancelled", message)
         elif self._store.end_job(job, "failed" if is_last_try else "queued", message):
-            if is_last_try:
+            # A comparison changes nothing, so the copies can still be used after it failed.
+            if is_last_try and job.type != "compare":
                 self._store.set_status(job, "failed", message)
         self._log(f"{name}: failed. {message}")
 
@@ -117,6 +125,11 @@ class Runner:
         # that commit can still be here if a worker crashed. The build adds a new one.
         if not job.row.is_open or job.row.status == "building":
             raise JobOutdatedError
+        if job.type == "compare":
+            self._compare(job, manager)
+            return
+        # The saved comparison shows data that is about to be deleted.
+        self._store.delete_comparisons(job)
         self._store.set_status(job, "starting")
         self._update_comments(only=job.row.id)
         if job.type == "reset":
@@ -136,6 +149,15 @@ class Runner:
         commits = Commits(job.row.before_sha, job.row.after_sha)
         source = read_app_source(self._repository(job.row), commits)
         manager.reset(job.row.pull_request, commits, source)
+
+    def _compare(self, job: Job, manager: CopyManager) -> None:
+        row = job.row
+        if row.status != "ready" or row.before_sha is None:
+            raise JobOutdatedError
+        config = parse_app_config(self._repository(row).read_file(row.before_sha, APP_CONFIG_FILE))
+        databases = manager.read_databases(row.pull_request)
+        result = compare(databases["before"], databases["after"], config.database.ignore_columns)
+        self._store.save_comparison(job, result)
 
     def _start(self, job: Job, manager: CopyManager, report: Report) -> None:
         row = job.row

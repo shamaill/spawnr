@@ -8,6 +8,7 @@ from typing import Any
 import psycopg
 from psycopg.errors import UniqueViolation
 from psycopg.rows import class_row
+from psycopg.types.json import Jsonb
 
 from spawnr_worker.models import PullRequest, Side
 
@@ -155,10 +156,11 @@ class Store:
                     SET status = CASE WHEN attempts >= %s THEN 'failed' ELSE 'queued' END,
                         error = %s, finished_at = now()
                     WHERE status = 'running' AND started_at < now() - make_interval(mins => %s)
-                    RETURNING pull_request_id, status
+                    RETURNING pull_request_id, status, type
                 )
                 UPDATE pull_requests SET status = 'failed', error = %s, updated_at = now()
-                WHERE id IN (SELECT pull_request_id FROM ended WHERE status = 'failed')
+                WHERE id IN (SELECT pull_request_id FROM ended
+                             WHERE status = 'failed' AND type <> 'compare')
                   AND status <> 'building'
                 """,
                 [MAX_ATTEMPTS, message, JOB_TIMEOUT_MINUTES, message],
@@ -210,6 +212,17 @@ class Store:
 
     def delete_logs(self, job: Job) -> None:
         self._db.execute("DELETE FROM logs WHERE pull_request_id = %s", [job.row.id])
+
+    # Comparisons
+
+    def save_comparison(self, job: Job, result: dict[str, Any]) -> None:
+        self._db.execute(
+            "INSERT INTO comparisons (pull_request_id, result) VALUES (%s, %s)",
+            [job.row.id, Jsonb(result)],
+        )
+
+    def delete_comparisons(self, job: Job) -> None:
+        self._db.execute("DELETE FROM comparisons WHERE pull_request_id = %s", [job.row.id])
 
     # Comments
 

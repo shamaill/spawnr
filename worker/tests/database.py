@@ -25,6 +25,15 @@ def _database_url() -> str:
 
 @contextmanager
 def temporary_database() -> Iterator[psycopg.Connection[Any]]:
+    with empty_database() as connection:
+        for file in sorted((ROOT / "db/migrations").glob("*.sql")):
+            up = file.read_text().partition("-- Down Migration")[0]
+            connection.execute(up.encode())
+        yield connection
+
+
+@contextmanager
+def empty_database() -> Iterator[psycopg.Connection[Any]]:
     url = _database_url()
     name = f"spawnr_test_{uuid.uuid4().hex}"
     with psycopg.connect(url, autocommit=True) as admin:
@@ -32,9 +41,6 @@ def temporary_database() -> Iterator[psycopg.Connection[Any]]:
         try:
             test_url = urlsplit(url)._replace(path=f"/{name}").geturl()
             with psycopg.connect(test_url, autocommit=True) as connection:
-                for file in sorted((ROOT / "db/migrations").glob("*.sql")):
-                    up = file.read_text().partition("-- Down Migration")[0]
-                    connection.execute(up.encode())
                 yield connection
         finally:
             admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))

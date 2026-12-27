@@ -18,6 +18,9 @@ from kubernetes import client
 
 from spawnr_worker import cli
 from spawnr_worker.cluster import Cluster, ClusterError
+from spawnr_worker.comparison import compare
+from spawnr_worker.config import load_cluster_config
+from spawnr_worker.copies import CopyManager
 from spawnr_worker.models import SIDES, PullRequest, Side
 
 pytestmark = pytest.mark.cluster
@@ -122,6 +125,41 @@ def test_the_two_versions_save_different_totals(cluster: Cluster) -> None:
     sql = "SELECT id, subtotal, discount, total FROM orders"
     assert _query(cluster, "before", sql) == "1|1000|0|1000"
     assert _query(cluster, "after", sql) == "1|1000|100|900"
+
+
+def _compare(cluster: Cluster) -> dict[str, Any]:
+    manager = CopyManager(cluster, load_cluster_config({}).base_url, lambda _: None)
+    databases = manager.read_databases(PULL_REQUEST)
+    return compare(databases["before"], databases["after"], ["created_at", "updated_at"])
+
+
+def test_the_comparison_shows_exactly_the_coupon_difference(cluster: Cluster) -> None:
+    columns = {
+        "discount": {"before": "0", "after": "100"},
+        "total": {"before": "1000", "after": "900"},
+    }
+    row = {"key": {"id": "1"}, "change": "changed", "columns": columns}
+    assert _compare(cluster) == {
+        "structure": [],
+        "tables": [{"name": "orders", "truncated": False, "rows": [row]}],
+        "skipped": [],
+    }
+
+
+def test_a_large_table_with_other_alphabets_arrives_undamaged(cluster: Cluster) -> None:
+    for side in SIDES:
+        _query(
+            cluster,
+            side,
+            "CREATE TABLE large AS SELECT n AS id, repeat('کراچی🍔', 20) AS text"
+            " FROM generate_series(1, 5000) n; ALTER TABLE large ADD PRIMARY KEY (id)",
+        )
+    _query(cluster, "after", "UPDATE large SET text = 'x' WHERE id = 4999")
+    [large] = [table for table in _compare(cluster)["tables"] if table["name"] == "large"]
+    assert [row["key"] for row in large["rows"]] == [{"id": "4999"}]
+    assert large["rows"][0]["columns"]["text"]["before"] == "کراچی🍔" * 20
+    for side in SIDES:
+        _query(cluster, side, "DROP TABLE large")
 
 
 @pytest.mark.parametrize(("source", "target"), [("before", "after"), ("after", "before")])

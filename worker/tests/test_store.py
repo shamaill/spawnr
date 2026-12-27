@@ -202,3 +202,15 @@ def test_a_crashed_job_does_not_hide_that_a_new_commit_is_building(
     store.fail_stuck_jobs()
 
     assert store.read_pull_request(pull_request).status == "building"
+
+
+def test_a_crashed_comparison_does_not_change_the_pull_request(db: Database, store: Store) -> None:
+    pull_request = add_pull_request(db)
+    db.execute("UPDATE pull_requests SET status = 'ready'")
+    job = add_job(db, pull_request, "compare")
+    take(store)
+    db.execute("UPDATE jobs SET attempts = 3, started_at = now() - interval '16 minutes'")
+    store.fail_stuck_jobs()
+
+    assert job_state(db, job) == ("failed", 3)
+    assert store.read_pull_request(pull_request).status == "ready"

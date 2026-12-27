@@ -285,6 +285,9 @@ class Cluster:
                 stdout=True,
                 stderr=True,
                 tty=False,
+                # Otherwise the client decodes every network packet on its own, which
+                # damages a character that is split between two of them.
+                binary=True,
                 _preload_content=False,
             )
             session.run_forever(timeout=COMMAND_TIMEOUT)
@@ -293,8 +296,9 @@ class Cluster:
                 raise ClusterError(f"{command[0]} in {service} took too long.")
         output, errors = session.read_stdout(), session.read_stderr()
         if session.returncode != 0:
-            raise ClusterError(f"{command[0]} in {service} failed: {errors.strip()}")
-        return str(output)
+            message = errors.decode(errors="replace").strip()
+            raise ClusterError(f"{command[0]} in {service} failed: {message}")
+        return bytes(output).decode(errors="replace")
 
     def read_logs(self, namespace: str) -> dict[str, str]:
         """The last lines of every service, without the database password."""
