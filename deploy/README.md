@@ -26,6 +26,8 @@ npm run aws:stop      # stops the server; the data and the address stay
 
 If a command says that the AWS login has ended, run `aws login --profile spawnr`.
 
+The copies and their orders are still there after a start. After 24 hours without use, the clean-up check deletes them.
+
 **While the server is stopped, it misses the events from GitHub.** After a start:
 
 - The clean-up check deletes the copies of PRs that were closed meanwhile.
