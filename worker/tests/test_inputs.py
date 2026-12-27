@@ -33,8 +33,15 @@ database:
 def test_builds_the_address_of_a_copy() -> None:
     base_url = load_cluster_config({}).base_url
 
-    assert base_url.url_for("copy") == "http://copy.localhost:8090"
-    assert base_url.host_for("copy") == "copy.localhost"
+    assert base_url.url_for("copy") == "http://copy.spawnr.localhost:8090"
+    assert base_url.host_for("copy") == "copy.spawnr.localhost"
+    assert base_url.connect_host == "localhost"
+
+
+def test_a_real_domain_is_reached_by_its_own_name() -> None:
+    base_url = load_cluster_config({"SPAWNR_BASE_URL": "https://spawnr.example.com"}).base_url
+
+    assert base_url.connect_host == "spawnr.example.com"
 
 
 @pytest.mark.parametrize(

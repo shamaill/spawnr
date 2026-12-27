@@ -100,7 +100,7 @@ def test_create_follows_the_order_of_the_spec(manager: CopyManager, cluster: Fak
         "wait backend",
         "wait frontend",
     ]
-    assert addresses["after"] == f"http://{PULL_REQUEST.namespace('after')}.localhost:8090"
+    assert addresses["after"] == f"http://{PULL_REQUEST.namespace('after')}.spawnr.localhost:8090"
 
 
 def test_reset_fills_the_empty_database_while_the_backend_is_stopped(

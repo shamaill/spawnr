@@ -10,7 +10,9 @@ from urllib.parse import urlsplit
 from spawnr_worker.errors import SpawnrError
 
 DEFAULT_KUBECONFIG = ".local/kubeconfig.yaml"
-DEFAULT_BASE_URL = "http://localhost:8090"
+# Not plain "localhost": browsers only send an app's cookies inside the dashboard
+# when both share a parent name, here spawnr.localhost.
+DEFAULT_BASE_URL = "http://spawnr.localhost:8090"
 
 
 class ConfigError(SpawnrError):
@@ -66,6 +68,12 @@ class BaseUrl:
     scheme: str
     host: str
     port: int | None
+
+    @property
+    def connect_host(self) -> str:
+        """Browsers find names such as "x.localhost" themselves, but Python on macOS
+        cannot look them up."""
+        return "localhost" if self.host.endswith(".localhost") else self.host
 
     def host_for(self, name: str) -> str:
         return f"{name}.{self.host}"

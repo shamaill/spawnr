@@ -59,7 +59,7 @@ At the start of each milestone, the coding agent reads this file and decides the
 
 - **Problem:** Each copy needs its own address without buying a domain or changing system files.
 - **Status:** decided
-- **Decision:** Copies use `http://<namespace>.localhost:8090`. Chrome and Firefox send every `.localhost` name to this computer. Safari may not find these names, so use Chrome or Firefox locally. AWS uses a real domain.
+- **Decision:** Copies use `http://<namespace>.spawnr.localhost:8090` (until milestone 4: `<namespace>.localhost`, see 4.2). Chrome and Firefox send every `.localhost` name to this computer. Safari may not find these names, so use Chrome or Firefox locally. AWS uses a real domain.
 
 ### 2.7 What stays after a failed create
 
@@ -167,7 +167,9 @@ At the start of each milestone, the coding agent reads this file and decides the
 
 - **Problem:** The demo app and its cart cookie were only tested in a normal browser tab, not inside an iframe. The cookie is `SameSite=Lax`, and browsers do not send such a cookie from an iframe when the page around it belongs to a different site.
 - **Suggestion:** Test this first in milestone 4, before building the rest of the PR page. Test both addresses: local, and the shared parent domain planned for AWS.
-- **Status:** open
+- **Status:** decided
+- **Tested on 27 December 2026 in Chrome 159:** with the dashboard on `localhost` and the copies on `<namespace>.localhost`, the app was shown but the cart stayed empty. Browsers treat these names as different sites.
+- **Decision:** Everything shares one parent name. Locally the dashboard is `http://spawnr.localhost:5173` and the copies are `http://<namespace>.spawnr.localhost:8090`. The cart then works in both copies, even when Chrome blocks third-party cookies, and the demo app needs no change. On AWS the dashboard and the copies must also share a parent domain, for example `spawnr.example.com` and `*.spawnr.example.com`.
 
 ## Milestone 6: AWS
 

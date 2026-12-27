@@ -72,7 +72,7 @@ class Browser:
     """Uses one copy through its public address and keeps the cart cookie."""
 
     def __init__(self, side: Side) -> None:
-        self._host = f"{PULL_REQUEST.namespace(side)}.localhost"
+        self._host = f"{PULL_REQUEST.namespace(side)}.spawnr.localhost"
         self._cookie = ""
 
     def send(self, method: str, path: str, body: object = None) -> tuple[int, str]:
