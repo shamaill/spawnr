@@ -20,8 +20,10 @@ export interface DemoOptions {
   pool: Pool;
   repository: string;
   number: number;
-  /** true if both apps and their databases answer. */
-  doCopiesAnswer: (copy: DemoCopy) => Promise<boolean>;
+  /** true if both apps run and reach their databases. */
+  doCopiesRun: (copy: DemoCopy) => Promise<boolean>;
+  /** true if both databases have their tables. */
+  haveCopiesData: (copy: DemoCopy) => Promise<boolean>;
   pause: (milliseconds: number) => Promise<void>;
   say: (text: string) => void;
 }
@@ -46,13 +48,15 @@ export async function prepareDemo(options: DemoOptions, isReset: boolean): Promi
     say('Starting both copies. This takes about a minute.');
     return run(options, state.id, 'restart', 'ready');
   }
-  say('Checking whether both copies answer.');
-  if (!(await waitForAnswer(options, state))) {
-    say('They do not answer. Starting them again takes about two minutes.');
+  say('Checking both copies.');
+  if (!(await waitUntilTheyRun(options, state))) {
+    say('They do not run. Starting them again takes about two minutes.');
     await run(options, state.id, 'delete', 'deleted');
     return run(options, state.id, 'restart', 'ready');
   }
-  if (isReset) {
+  // Kubernetes replaces all pods when the cluster was stopped. The databases are
+  // temporary, so they are empty then, although the PR still has the status "ready".
+  if (isReset || !(await options.haveCopiesData(state))) {
     say('Restoring the test data. This takes about a minute.');
     return run(options, state.id, 'reset', 'ready');
   }
@@ -88,9 +92,9 @@ async function waitUntilIdle(options: DemoOptions): Promise<DemoState> {
   throw new Error('This takes too long. Look at the messages of the worker.');
 }
 
-async function waitForAnswer(options: DemoOptions, copy: DemoCopy): Promise<boolean> {
+async function waitUntilTheyRun(options: DemoOptions, copy: DemoCopy): Promise<boolean> {
   for (let waited = 0; waited < LONGEST_START; waited += PAUSE) {
-    if (await options.doCopiesAnswer(copy)) {
+    if (await options.doCopiesRun(copy)) {
       return true;
     }
     await options.pause(PAUSE);

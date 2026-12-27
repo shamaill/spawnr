@@ -66,7 +66,7 @@ Run `npm run demo:reset`, or choose **Reset data** on the page. Both take about 
 | What you see | What to do |
 | --- | --- |
 | The page does not open | Look at the terminal of `npm run demo`. If it has stopped, run it again |
-| An app stays empty | Run `npm run demo` in a second terminal. It checks both copies and starts them again if needed |
+| An app shows an error or no restaurants | Run `npm run demo` in a second terminal. It checks both copies and repairs them if needed |
 | The totals or the compared rows are not as above | The actions were not the same in both apps. Reset and repeat |
 | "Cannot connect to the Docker daemon" | Open Docker Desktop, wait, and run `npm run demo` again |
 | Chrome asks for the login again | Sign in with GitHub. This needs the internet |

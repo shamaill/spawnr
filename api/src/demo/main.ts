@@ -44,7 +44,16 @@ async function prepare(): Promise<void> {
   const pool = new pg.Pool({ connectionString: config.databaseUrl });
   try {
     const { id } = await prepareDemo(
-      { pool, repository: REPOSITORY, number: PULL_REQUEST, doCopiesAnswer, pause, say },
+      {
+        pool,
+        repository: REPOSITORY,
+        number: PULL_REQUEST,
+        doCopiesRun: (copy) => doBothAnswer(copy, '/api/health'),
+        // The list of restaurants comes from the database of the copy.
+        haveCopiesData: (copy) => doBothAnswer(copy, '/api/restaurants'),
+        pause,
+        say,
+      },
       isReset,
     );
     console.log(
@@ -86,10 +95,9 @@ function isRunning(): Promise<boolean> {
   return answers(new URL('/api/health', config.dashboardUrl));
 }
 
-async function doCopiesAnswer({ beforeUrl, afterUrl }: DemoCopy): Promise<boolean> {
+async function doBothAnswer({ beforeUrl, afterUrl }: DemoCopy, path: string): Promise<boolean> {
   const urls = [beforeUrl, afterUrl].filter((url) => url !== null);
-  // The list of restaurants comes from the database of the copy.
-  const answered = await Promise.all(urls.map((url) => answers(new URL('/api/restaurants', url))));
+  const answered = await Promise.all(urls.map((url) => answers(new URL(path, url))));
   return urls.length === 2 && answered.every(Boolean);
 }
 

@@ -45,13 +45,17 @@ async function work(error: string | null = null): Promise<void> {
   }
 }
 
-function prepare(isReset: boolean, { answer = true, error = null as string | null } = {}) {
+function prepare(
+  isReset: boolean,
+  { isRunning = true, hasData = true, error = null as string | null } = {},
+) {
   return prepareDemo(
     {
       pool,
       repository: 'student/food',
       number: 1,
-      doCopiesAnswer: () => Promise.resolve(answer),
+      doCopiesRun: () => Promise.resolve(isRunning),
+      haveCopiesData: () => Promise.resolve(hasData),
       pause: vi.fn(() => work(error)),
       say: vi.fn(),
     },
@@ -65,14 +69,21 @@ async function readJobs(): Promise<string[]> {
 }
 
 it.each([
-  { status: 'ready', isReset: false, answer: true, jobs: [] },
-  { status: 'ready', isReset: true, answer: true, jobs: ['reset'] },
-  { status: 'deleted', isReset: false, answer: true, jobs: ['create'] },
-  { status: 'failed', isReset: true, answer: true, jobs: ['create'] },
-  { status: 'ready', isReset: false, answer: false, jobs: ['delete', 'create'] },
-])('$status, reset $isReset, answers $answer: $jobs', async ({ status, isReset, answer, jobs }) => {
+  { name: 'both are ready', status: 'ready', isReset: false, jobs: [] },
+  { name: 'a reset', status: 'ready', isReset: true, jobs: ['reset'] },
+  { name: 'both are deleted', status: 'deleted', isReset: false, jobs: ['create'] },
+  { name: 'a reset after a failure', status: 'failed', isReset: true, jobs: ['create'] },
+  { name: 'empty databases', status: 'ready', isReset: false, hasData: false, jobs: ['reset'] },
+  {
+    name: 'apps that do not run',
+    status: 'ready',
+    isReset: false,
+    isRunning: false,
+    jobs: ['delete', 'create'],
+  },
+])('$name: $jobs', async ({ status, isReset, isRunning, hasData, jobs }) => {
   await addPullRequest(status);
-  expect((await prepare(isReset, { answer })).status).toBe('ready');
+  expect((await prepare(isReset, { isRunning, hasData })).status).toBe('ready');
   expect(await readJobs()).toEqual(jobs);
 });
 

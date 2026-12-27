@@ -232,6 +232,7 @@ At the start of each milestone, the coding agent reads this file and decides the
 
 - **Status:** decided
 - **Decision:** `npm run demo` and `npm run demo:reset` work with PR 1 of the demo app. They add the same jobs as the buttons on the page. On a Mac, `npm run demo` also uses the built-in `caffeinate`, so the computer does not fall asleep. A closed lid still puts it to sleep.
+- **Empty databases after `cluster:stop`:** Kubernetes then replaces all pods, and the databases use temporary storage. The apps run but have no data, although the page says Ready. `npm run demo` notices this and restores the test data. After `npm run dev`, choose "Reset data".
 
 ## Milestone 6: AWS
 
