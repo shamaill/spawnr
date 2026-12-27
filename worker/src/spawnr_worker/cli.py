@@ -14,7 +14,7 @@ from pathlib import Path
 from types import FrameType
 
 from spawnr_worker.cluster import Cluster
-from spawnr_worker.config import load_cluster_config, load_config, load_github_config
+from spawnr_worker.config import ClusterConfig, load_cluster_config, load_config, load_github_config
 from spawnr_worker.copies import CopyError, CopyManager, read_app_source
 from spawnr_worker.errors import SpawnrError
 from spawnr_worker.github import GitHubApp
@@ -54,7 +54,7 @@ def _work() -> int:
         settings = load_cluster_config(os.environ)
         database_url = load_config(os.environ).database_url
         github = GitHubApp(load_github_config(os.environ))
-        cluster = Cluster.connect(settings.kubeconfig)
+        cluster = _connect(settings)
         cluster.check_connection()
         run_forever(
             lambda: Store.connect(database_url),
@@ -72,6 +72,10 @@ def _work() -> int:
     except KeyboardInterrupt:
         _log("Stopped")
         return 0
+
+
+def _connect(settings: ClusterConfig) -> Cluster:
+    return Cluster.connect_inside() if settings.is_inside else Cluster.connect(settings.kubeconfig)
 
 
 def _stop(_signal: int, _frame: FrameType | None) -> None:
@@ -116,14 +120,14 @@ def _run(options: argparse.Namespace) -> None:
         print(f"[{time.monotonic() - started:4.0f} s] {message}", flush=True)
 
     if options.command == "delete":
-        manager = CopyManager(Cluster.connect(settings.kubeconfig), settings.base_url, report)
+        manager = CopyManager(_connect(settings), settings.base_url, report)
         report("Both copies are gone" if manager.delete(pull_request) else "Nothing to delete")
         return
 
     # Read the files first, so a mistake in them is found before anything starts.
     commits = Commits(options.before, options.after)
     source = read_app_source(LocalClone(options.clone), commits)
-    manager = CopyManager(Cluster.connect(settings.kubeconfig), settings.base_url, report)
+    manager = CopyManager(_connect(settings), settings.base_url, report)
     if options.command == "reset":
         manager.reset(pull_request, commits, source)
         report("Both copies have fresh data")

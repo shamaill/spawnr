@@ -5,7 +5,7 @@ It says what is running and where. It never says whether the code is right.
 
 import re
 
-from spawnr_worker.store import PullRequestRow
+from spawnr_worker.store import MAX_RUNNING, PullRequestRow
 
 _MAX_ERROR = 1500
 
@@ -26,7 +26,11 @@ def _describe(row: PullRequestRow) -> list[str]:
                 "conflicts. GitHub does not start the build until they are resolved.",
             ]
         case "waiting":
-            return [f"The images of {after} are built. The copies start soon."]
+            return [
+                f"The images of {after} are built. The copies start soon.",
+                f"At most {MAX_RUNNING} PRs run at the same time. If all places are taken, this "
+                "PR starts when one becomes free.",
+            ]
         case "starting":
             return [f"Starting the Before and After copies for {after}."]
         case "ready":
@@ -34,7 +38,10 @@ def _describe(row: PullRequestRow) -> list[str]:
         case "failed":
             return _describe_failure(row)
         case "deleted":
-            return ["Both copies are deleted."]
+            parts = ["Both copies are deleted."]
+            if row.is_open:
+                parts.append("You can start them again on the page of this PR in Spawnr.")
+            return parts
     raise ValueError(f"Unknown status: {row.status}")
 
 

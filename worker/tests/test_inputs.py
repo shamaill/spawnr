@@ -35,13 +35,21 @@ def test_builds_the_address_of_a_copy() -> None:
 
     assert base_url.url_for("copy") == "http://copy.spawnr.localhost:8090"
     assert base_url.host_for("copy") == "copy.spawnr.localhost"
-    assert base_url.connect_host == "localhost"
+    assert base_url.connect_host("copy") == "localhost"
 
 
 def test_a_real_domain_is_reached_by_its_own_name() -> None:
     base_url = load_cluster_config({"SPAWNR_BASE_URL": "https://spawnr.example.com"}).base_url
 
-    assert base_url.connect_host == "spawnr.example.com"
+    assert base_url.connect_host("copy") == "copy.spawnr.example.com"
+    assert base_url.url_for("copy") == "https://copy.spawnr.example.com"
+
+
+def test_the_worker_uses_its_own_cluster_only_when_told_so() -> None:
+    assert load_cluster_config({}).is_inside is False
+    assert load_cluster_config({"SPAWNR_INSIDE_CLUSTER": "true"}).is_inside is True
+    with pytest.raises(ConfigError, match="SPAWNR_INSIDE_CLUSTER"):
+        load_cluster_config({"SPAWNR_INSIDE_CLUSTER": "yes"})
 
 
 @pytest.mark.parametrize(

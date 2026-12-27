@@ -12,8 +12,8 @@ from spawnr_worker.cluster import ClusterError
 from spawnr_worker.config import load_cluster_config
 from spawnr_worker.copies import AppSource, CopyError, CopyManager
 from spawnr_worker.errors import SpawnrError
-from spawnr_worker.manifests import COMMIT_LABEL
-from spawnr_worker.models import Commits, PullRequest
+from spawnr_worker.manifests import BY_HAND_LABEL, COMMIT_LABEL, namespace, public_address
+from spawnr_worker.models import Commits, Copy, PullRequest
 
 PULL_REQUEST = PullRequest("student/food", 7)
 COMMITS = Commits("a" * 40, "b" * 40)
@@ -188,3 +188,18 @@ def test_reading_the_databases_changes_nothing(manager: CopyManager, cluster: Fa
 
     assert manager.read_databases(PULL_REQUEST) == {"before": {}, "after": {}}
     assert cluster.calls == [("before", "read"), ("after", "read")]
+
+
+@pytest.mark.parametrize("https", [True, False])
+def test_only_https_addresses_ask_for_a_certificate(https: bool) -> None:
+    address = public_address("copy.spawnr.example.com", SOURCE.config, https)
+    annotations = address["metadata"]["annotations"]
+
+    assert ("traefik.ingress.kubernetes.io/router.tls.certresolver" in annotations) is https
+
+
+@pytest.mark.parametrize(("saved_id", "by_hand"), [("", "true"), ("3", "false")])
+def test_marks_copies_that_were_made_by_hand(saved_id: str, by_hand: str) -> None:
+    copy = Copy(PullRequest("student/food", 7, saved_id), "after", "b" * 40)
+
+    assert namespace(copy)["metadata"]["labels"][BY_HAND_LABEL] == by_hand

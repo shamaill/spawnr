@@ -7,7 +7,7 @@ const BUILDING = {
 };
 const WAITING = {
   title: 'Waiting for a free place',
-  text: 'The new version is built. Both copies start soon.',
+  text: 'The new version is built. Both copies start soon. At most 3 PRs run at the same time. If all places are taken, this one starts when another PR is closed or its copies are deleted.',
 };
 const STARTING = {
   title: 'Starting both copies',

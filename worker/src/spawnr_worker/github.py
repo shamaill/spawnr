@@ -195,6 +195,22 @@ class Repository:
         )["workflow_runs"]
         return check_commit(runs[0]["head_sha"]) if runs else None
 
+    # Open or closed
+
+    def open_numbers(self) -> set[int]:
+        """The numbers of all open PRs."""
+        numbers: set[int] = set()
+        page = 1
+        while True:
+            found = self._get(f"/pulls?state=open&per_page=100&page={page}")
+            numbers.update(int(pull_request["number"]) for pull_request in found)
+            if len(found) < 100:
+                return numbers
+            page += 1
+
+    def is_closed(self, number: int) -> bool:
+        return bool(self._get(f"/pulls/{number}")["state"] == "closed")
+
     # The comment
 
     def save_comment(self, number: int, comment_id: int | None, text: str) -> int:

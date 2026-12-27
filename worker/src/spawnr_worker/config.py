@@ -69,11 +69,10 @@ class BaseUrl:
     host: str
     port: int | None
 
-    @property
-    def connect_host(self) -> str:
+    def connect_host(self, name: str) -> str:
         """Browsers find names such as "x.localhost" themselves, but Python on macOS
         cannot look them up."""
-        return "localhost" if self.host.endswith(".localhost") else self.host
+        return "localhost" if self.host.endswith(".localhost") else self.host_for(name)
 
     def host_for(self, name: str) -> str:
         return f"{name}.{self.host}"
@@ -87,13 +86,22 @@ class BaseUrl:
 class ClusterConfig:
     kubeconfig: Path
     base_url: BaseUrl
+    # On AWS the worker runs inside the cluster that it manages.
+    is_inside: bool = False
 
 
 def load_cluster_config(env: Mapping[str, str]) -> ClusterConfig:
     return ClusterConfig(
         kubeconfig=Path(env.get("SPAWNR_KUBECONFIG") or DEFAULT_KUBECONFIG).expanduser(),
         base_url=_read_base_url(env.get("SPAWNR_BASE_URL") or DEFAULT_BASE_URL),
+        is_inside=_read_is_inside(env.get("SPAWNR_INSIDE_CLUSTER", "")),
     )
+
+
+def _read_is_inside(value: str) -> bool:
+    if value not in ("", "true", "false"):
+        raise ConfigError(f'SPAWNR_INSIDE_CLUSTER must be true or false, but it is "{value}".')
+    return value == "true"
 
 
 def _read_base_url(value: str) -> BaseUrl:

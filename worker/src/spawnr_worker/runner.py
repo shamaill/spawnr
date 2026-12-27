@@ -8,6 +8,7 @@ from typing import NoReturn, Protocol
 import psycopg
 
 from spawnr_worker.app_config import parse_app_config
+from spawnr_worker.cleanup import clean_up, namespaces_of
 from spawnr_worker.comment import render_comment
 from spawnr_worker.comparison import compare
 from spawnr_worker.copies import (
@@ -27,6 +28,7 @@ JOB_TYPES = ("create", "update_after", "reset", "compare", "delete")
 _POLL_SECONDS = 2.0
 _RECONNECT_SECONDS = 5.0
 _COMMENT_RETRY_SECONDS = 60.0
+_CLEAN_UP_SECONDS = 120.0
 
 
 class JobOutdatedError(Exception):
@@ -51,17 +53,43 @@ class Runner:
         self._create_manager = create_manager
         self._log = log
         self._retry_comment_at: dict[int, float] = {}
+        self._clean_up_at = 0.0
 
     def run_once(self) -> bool:
         """Does at most one job. Returns False when there was none."""
         self._store.fail_stuck_jobs()
+        self._clean_up()
         self._update_comments()
-        job = self._store.take_job(JOB_TYPES)
+        job = self._store.take_job(JOB_TYPES, self._running_pull_requests())
         if job is None:
             return False
         self._run_job(job)
         self._update_comments()
         return True
+
+    def _clean_up(self) -> None:
+        if time.monotonic() < self._clean_up_at:
+            return
+        self._clean_up_at = time.monotonic() + _CLEAN_UP_SECONDS
+        try:
+            clean_up(self._store, self._github, self._create_manager(self._log), self._log)
+        except SpawnrError as error:
+            self._log(f"The clean-up check failed and is repeated later. {error}")
+
+    def _running_pull_requests(self) -> set[int]:
+        """The PRs that have at least one copy, whatever their status is. A copy that
+        failed still uses memory."""
+        if not self._store.has_waiting_start():
+            return set()
+        try:
+            namespaces = set(self._create_manager(self._log).list_namespaces())
+        except SpawnrError as error:
+            # Then the job itself fails too, with a message that the user can see.
+            self._log(f"The running copies could not be counted. {error}")
+            return set()
+        return {
+            row.id for row in self._store.all_pull_requests() if namespaces_of(row) & namespaces
+        }
 
     def _run_job(self, job: Job) -> None:
         name = f"PR {job.row.number}, {job.type}"

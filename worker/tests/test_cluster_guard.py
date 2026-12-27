@@ -41,6 +41,14 @@ def test_refuses_the_right_name_on_another_computer(tmp_path: Path) -> None:
         Cluster.connect(kubeconfig)
 
 
+def test_refuses_to_run_inside_a_cluster_that_is_not_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+    with pytest.raises(WrongClusterError, match="does not run in a cluster"):
+        Cluster.connect_inside()
+
+
 def test_accepts_the_local_spawnr_cluster(tmp_path: Path) -> None:
     assert Cluster.connect(_kubeconfig(tmp_path, "k3d-spawnr"))
 

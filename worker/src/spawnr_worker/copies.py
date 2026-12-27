@@ -126,6 +126,17 @@ class CopyManager:
         # A list, not a generator: any() would stop after the first deleted copy.
         return any([self._delete_copy(pull_request, side) for side in SIDES])
 
+    def list_namespaces(self) -> list[str]:
+        """The namespaces of all copies, except those that were made by hand."""
+        # "!=" also finds copies from before milestone 6, which do not have this label.
+        return self._cluster.list_namespaces(
+            f"{manifests.MANAGED_BY_LABEL}={manifests.MANAGED_BY},{manifests.BY_HAND_LABEL}!=true"
+        )
+
+    def delete_namespace(self, name: str) -> None:
+        """For a namespace whose PR is not in the database any more."""
+        self._cluster.delete_namespace(name)
+
     def _delete_copy(self, pull_request: PullRequest, side: Side) -> bool:
         namespace = pull_request.namespace(side)
         deleted = self._cluster.delete_namespace(namespace)
@@ -159,7 +170,8 @@ class CopyManager:
 
         self._report(f"{copy.side}: opening the public address")
         host = self._base_url.host_for(name)
-        self._cluster.create(name, [manifests.public_address(host, source.config)])
+        https = self._base_url.scheme == "https"
+        self._cluster.create(name, [manifests.public_address(host, source.config, https)])
         self._check_address(copy, source)
 
     def _reset_copy(self, copy: Copy, commits: Commits, source: AppSource) -> None:

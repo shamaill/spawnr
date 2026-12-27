@@ -25,11 +25,12 @@ def wait_for_address(base_url: BaseUrl, name: str, path: str) -> None:
 
 
 def _request(base_url: BaseUrl, name: str, path: str) -> str:
-    # Connects to the base address and sends the copy's name as the Host header.
+    # With HTTPS this also checks the certificate, so a copy only counts as ready when
+    # browsers accept it.
     connect = (
         http.client.HTTPSConnection if base_url.scheme == "https" else http.client.HTTPConnection
     )
-    connection = connect(base_url.connect_host, base_url.port, timeout=_REQUEST_TIMEOUT)
+    connection = connect(base_url.connect_host(name), base_url.port, timeout=_REQUEST_TIMEOUT)
     try:
         connection.request("GET", path, headers={"Host": base_url.host_for(name)})
         return str(connection.getresponse().status)

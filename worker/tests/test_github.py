@@ -191,3 +191,21 @@ def test_refuses_wrong_app_settings_without_showing_the_key(
     with pytest.raises(ConfigError, match=problem) as caught:
         load_github_config({"GITHUB_APP_ID": app_id, "GITHUB_APP_PRIVATE_KEY_BASE64": key})
     assert "hidden" not in str(caught.value)
+
+
+def test_reads_every_page_of_open_pull_requests(server: FakeServer, repository: Repository) -> None:
+    path = "GET /repos/student/food/pulls?state=open&per_page=100&page="
+    server.answers[f"{path}1"] = (200, [{"number": number} for number in range(1, 101)])
+    server.answers[f"{path}2"] = (200, [{"number": 101}])
+
+    assert repository.open_numbers() == set(range(1, 102))
+
+
+def test_asks_whether_one_pull_request_is_closed(
+    server: FakeServer, repository: Repository
+) -> None:
+    server.answers["GET /repos/student/food/pulls/1"] = (200, {"state": "closed"})
+    server.answers["GET /repos/student/food/pulls/2"] = (200, {"state": "open"})
+
+    assert repository.is_closed(1)
+    assert not repository.is_closed(2)

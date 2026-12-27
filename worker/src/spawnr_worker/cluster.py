@@ -27,7 +27,8 @@ from spawnr_worker.manifests import (
 )
 
 # Fixed in code on purpose. This computer also has clusters of other projects,
-# so no setting can point the worker at one of them. Milestone 6 adds AWS.
+# so no setting can point the worker at one of them. On AWS the worker runs inside
+# its cluster, and can then reach only that one.
 ALLOWED_CONTEXT = "k3d-spawnr"
 _LOCAL_HOSTS = ("127.0.0.1", "0.0.0.0", "localhost")
 
@@ -100,7 +101,8 @@ def _explain(action: str) -> Iterator[None]:
     except HTTPError as error:
         raise ClusterError(
             f"The cluster did not answer when the worker tried to {action}. "
-            "Check that Docker Desktop is open, then run: npm run cluster:create"
+            "On your own computer, check that Docker Desktop is open, then run: "
+            "npm run cluster:create"
         ) from error
 
 
@@ -129,6 +131,18 @@ class Cluster:
         _check_is_local(api_client.configuration.host)
         return cls(api_client)
 
+    @classmethod
+    def connect_inside(cls) -> "Cluster":
+        """Uses the access that Kubernetes gives to the worker's own pod."""
+        settings = client.Configuration()
+        try:
+            config.load_incluster_config(client_configuration=settings)
+        except ConfigException as error:
+            raise WrongClusterError(
+                "SPAWNR_INSIDE_CLUSTER is true, but the worker does not run in a cluster."
+            ) from error
+        return cls(client.ApiClient(settings))
+
     def check_connection(self) -> None:
         with _explain("read its version"):
             client.VersionApi(self._client).get_code()
@@ -139,6 +153,11 @@ class Cluster:
         """The labels of a namespace, or None when it does not exist."""
         namespace = self._find_namespace(name)
         return None if namespace is None else (namespace.metadata.labels or {})
+
+    def list_namespaces(self, label_selector: str) -> list[str]:
+        with _explain("list the namespaces"):
+            found: Any = self._core.list_namespace(label_selector=label_selector)
+        return [namespace.metadata.name for namespace in found.items]
 
     def create_namespace(self, manifest: Manifest) -> None:
         with _explain(f"create the namespace {manifest['metadata']['name']}"):

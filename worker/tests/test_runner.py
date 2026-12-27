@@ -34,6 +34,17 @@ class FakeGitHub:
         self.config = VALID_YAML
         self.comments: list[tuple[int | None, str]] = []
         self.comment_error: GitHubError | None = None
+        self.closed: set[int] = set()
+        self.missing_in_list: set[int] = set()
+        self.list_error: GitHubError | None = None
+
+    def open_numbers(self) -> set[int]:
+        if self.list_error:
+            raise self.list_error
+        return set(range(1, 100)) - self.closed - self.missing_in_list
+
+    def is_closed(self, number: int) -> bool:
+        return number in self.closed
 
     def repository(self, installation_id: int, name: str) -> "FakeGitHub":
         assert (installation_id, name) == (7, "student/food")
@@ -60,6 +71,8 @@ class FakeManager:
         self.calls: list[str] = []
         self.running: str | None = None
         self.error: Exception | None = None
+        self.namespaces: list[str] = []
+        self.deleted: list[str] = []
         self.during_step: Callable[[], Any] = lambda: None
         self.report: Report = lambda _: None
 
@@ -94,6 +107,13 @@ class FakeManager:
     def delete(self, pr: PullRequest) -> bool:
         self._step("delete")
         return True
+
+    def list_namespaces(self) -> list[str]:
+        return self.namespaces
+
+    def delete_namespace(self, name: str) -> None:
+        self.deleted.append(name)
+        self.namespaces.remove(name)
 
     def is_running(self, pr: PullRequest, side: Side, commit: str) -> bool:
         return self.running == commit
@@ -187,6 +207,13 @@ def test_delete_removes_the_addresses(world: World) -> None:
 
     assert (row.status, row.before_url, row.after_url) == ("deleted", None, None)
     assert world.github.comments[-1][1].endswith("Both copies are deleted.")
+
+
+def test_the_comment_says_how_to_start_unused_copies_again(world: World) -> None:
+    world.run("create")
+    world.run("delete")
+
+    assert "start them again" in world.github.comments[-1][1]
 
 
 def test_a_failure_is_shown_after_the_third_try_with_logs(world: World) -> None:

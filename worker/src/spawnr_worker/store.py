@@ -1,6 +1,6 @@
 """Everything the worker reads and writes in Spawnr's own database."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -13,6 +13,8 @@ from psycopg.types.json import Jsonb
 from spawnr_worker.models import PullRequest, Side
 
 MAX_ATTEMPTS = 3
+MAX_RUNNING = 3
+UNUSED_HOURS = 24
 JOB_TIMEOUT_MINUTES = 15
 # The pause grows with every failed try, so a short problem, for example no
 # internet, does not use up all tries within a few seconds.
@@ -72,16 +74,24 @@ class Store:
 
     # Jobs
 
-    def take_job(self, types: Sequence[str]) -> Job | None:
-        """Takes the oldest waiting job. Two workers never get the same one."""
+    def take_job(self, types: Sequence[str], running: Collection[int] = ()) -> Job | None:
+        """Takes the oldest waiting job. Two workers never get the same one. `running`
+        holds the IDs of the PRs that have copies. When all places are taken, the jobs
+        that would start one more PR stay in the queue."""
         try:
             with self._db.transaction():
-                return self._take_job(types)
+                return self._take_job(types, running)
         except UniqueViolation:
             # Another worker started a job of the same PR at the same moment.
             return None
 
-    def _take_job(self, types: Sequence[str]) -> Job | None:
+    def has_waiting_start(self) -> bool:
+        found = self._db.execute(
+            "SELECT 1 FROM jobs WHERE status = 'queued' AND type IN ('create', 'update_after')"
+        ).fetchone()
+        return found is not None
+
+    def _take_job(self, types: Sequence[str], running: Collection[int]) -> Job | None:
         # Delete jobs come first, because they are quick and free memory.
         found = self._db.execute(
             """
@@ -92,11 +102,13 @@ class Store:
               AND NOT EXISTS (SELECT 1 FROM jobs r
                               WHERE r.pull_request_id = j.pull_request_id
                                 AND r.status = 'running')
+              AND (j.type NOT IN ('create', 'update_after') OR %s
+                   OR j.pull_request_id = ANY(%s))
             ORDER BY (j.type = 'delete') DESC, j.created_at, j.id
             LIMIT 1
             FOR UPDATE SKIP LOCKED
             """,
-            [list(types), RETRY_PAUSE_SECONDS],
+            [list(types), RETRY_PAUSE_SECONDS, len(running) < MAX_RUNNING, list(running)],
         ).fetchone()
         if found is None:
             return None
@@ -166,7 +178,64 @@ class Store:
                 [MAX_ATTEMPTS, message, JOB_TIMEOUT_MINUTES, message],
             )
 
+    def add_delete_job(self, pull_request_id: int) -> bool:
+        """Returns False when one already waits or runs."""
+        with self._db.transaction():
+            # The same lock as the buttons in the API, so both never add a job at once.
+            self._db.execute(
+                "SELECT 1 FROM pull_requests WHERE id = %s FOR UPDATE", [pull_request_id]
+            )
+            active = self._db.execute(
+                """
+                SELECT 1 FROM jobs WHERE pull_request_id = %s AND type = 'delete'
+                                     AND status IN ('queued', 'running')
+                """,
+                [pull_request_id],
+            ).fetchone()
+            if active:
+                return False
+            self._db.execute(
+                """
+                UPDATE jobs SET status = 'cancelled', finished_at = now()
+                WHERE pull_request_id = %s AND status = 'queued'
+                """,
+                [pull_request_id],
+            )
+            self._db.execute(
+                "INSERT INTO jobs (pull_request_id, type) VALUES (%s, 'delete')", [pull_request_id]
+            )
+        return True
+
     # Pull requests
+
+    def all_pull_requests(self) -> list[PullRequestRow]:
+        with self._db.cursor(row_factory=class_row(PullRequestRow)) as cursor:
+            return cursor.execute(_PULL_REQUEST + "ORDER BY p.id").fetchall()
+
+    def unused_pull_requests(self) -> set[int]:
+        """PRs that nobody opened for a day and that have no job. Until the page is
+        opened for the first time, the day starts with the last change of the PR."""
+        rows = self._db.execute(
+            """
+            SELECT p.id FROM pull_requests p
+            WHERE GREATEST(p.last_used_at, p.updated_at) < now() - make_interval(hours => %s)
+              AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.pull_request_id = p.id
+                                AND j.status IN ('queued', 'running'))
+            """,
+            [UNUSED_HOURS],
+        ).fetchall()
+        return {row[0] for row in rows}
+
+    def mark_closed(self, row: PullRequestRow) -> bool:
+        """For a PR whose event never arrived. Returns False when it changed meanwhile."""
+        result = self._db.execute(
+            """
+            UPDATE pull_requests SET is_open = false, updated_at = now()
+            WHERE id = %s AND is_open AND updated_at = %s
+            """,
+            [row.id, row.updated_at],
+        )
+        return result.rowcount == 1
 
     def read_pull_request(self, pull_request_id: int) -> PullRequestRow:
         with self._db.cursor(row_factory=class_row(PullRequestRow)) as cursor:

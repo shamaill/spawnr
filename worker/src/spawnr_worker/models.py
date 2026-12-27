@@ -42,6 +42,10 @@ class PullRequest:
             raise InputError(f"A PR number must be 1 or higher, but it is {self.number}.")
 
     @property
+    def is_made_by_hand(self) -> bool:
+        return not self.saved_project_id
+
+    @property
     def project_id(self) -> str:
         # Without a saved ID, a hash keeps two repositories with the same PR number
         # apart. It also keeps copies made by hand away from those of real PRs.

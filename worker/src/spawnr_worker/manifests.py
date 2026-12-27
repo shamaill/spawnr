@@ -14,6 +14,11 @@ type Manifest = dict[str, Any]
 MANAGED_BY_LABEL = "app.kubernetes.io/managed-by"
 MANAGED_BY = "spawnr"
 COMMIT_LABEL = "spawnr/commit"
+# Copies made with the command belong to no saved PR. The clean-up check leaves them
+# alone, because only the person who made them knows whether they are still needed.
+BY_HAND_LABEL = "spawnr/made-by-hand"
+# Must be the name in deploy/kubernetes/traefik.yaml.
+CERTIFICATE_RESOLVER = "letsencrypt"
 SERVICE_LABEL = "app"
 
 MEMORY_LIMIT = "256Mi"
@@ -26,6 +31,13 @@ SEED_FILE = "/spawnr/seed.sql"
 
 # The "postgres" user in the Alpine image.
 _POSTGRES_USER_ID = 70
+# Traefik gets the certificate itself and keeps it after the copy is deleted. A copy
+# that is created again gets the same address, so it needs no new certificate.
+_HTTPS_ONLY = {
+    "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+    "traefik.ingress.kubernetes.io/router.tls": "true",
+    "traefik.ingress.kubernetes.io/router.tls.certresolver": CERTIFICATE_RESOLVER,
+}
 _CONTAINER_SECURITY = {
     "allowPrivilegeEscalation": False,
     "capabilities": {"drop": ["ALL"]},
@@ -41,6 +53,7 @@ def namespace(copy: Copy) -> Manifest:
             "labels": {
                 MANAGED_BY_LABEL: MANAGED_BY,
                 COMMIT_LABEL: copy.commit,
+                BY_HAND_LABEL: str(copy.pull_request.is_made_by_hand).lower(),
                 # Kubernetes itself then refuses any pod that breaks the safety
                 # rules, for example one that runs as root.
                 "pod-security.kubernetes.io/enforce": "restricted",
@@ -255,7 +268,7 @@ def frontend(copy: Copy, app: AppConfig) -> list[Manifest]:
     return [_deployment("frontend", {"containers": [container]}), _service("frontend", port)]
 
 
-def public_address(host: str, app: AppConfig) -> Manifest:
+def public_address(host: str, app: AppConfig, https: bool) -> Manifest:
     def route(path: str, service: str, port: int) -> Manifest:
         backend = {"service": {"name": service, "port": {"number": port}}}
         return {"path": path, "pathType": "Prefix", "backend": backend}
@@ -267,7 +280,7 @@ def public_address(host: str, app: AppConfig) -> Manifest:
     return {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "Ingress",
-        "metadata": {"name": "public"},
+        "metadata": {"name": "public", "annotations": _HTTPS_ONLY if https else {}},
         "spec": {
             "ingressClassName": "traefik",
             "rules": [{"host": host, "http": {"paths": paths}}],
