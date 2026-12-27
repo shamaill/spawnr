@@ -82,7 +82,7 @@ At the start of each milestone, the coding agent reads this file and decides the
   - Option A: build images for both ARM and Intel.
   - Option B: build only ARM images on GitHub's ARM runner, and use an ARM server on AWS.
 - **Status:** decided
-- **Decision:** Option B, chosen by the project owner. GitHub's `ubuntu-24.04-arm` runner builds only ARM images, so milestone 6 needs an ARM server on AWS.
+- **Decision:** Option B, chosen by the project owner. GitHub's `ubuntu-24.04-arm` runner builds only ARM images, so milestone 6 needs an ARM server on AWS. **Changed in milestone 6, see 6.3.**
 
 ### 3.2 Private images
 
@@ -239,11 +239,78 @@ At the start of each milestone, the coding agent reads this file and decides the
 ### 6.1 Copies are open to anyone with the address
 
 - **Problem:** Anyone who has a copy's address can open it.
-- **Suggestion:** Accept this, because the copies hold test data only, and state it as a known limit.
-- **Status:** open
+- **Status:** decided
+- **Decision:** Accepted as a known limit, because the copies hold test data only. The addresses are also public in the PR comment. The dashboard itself needs a login.
 
 ### 6.2 Unused PRs can block others
 
 - **Problem:** At most 3 PRs run at once, and unused copies stay for 24 hours. Three unused PRs can block a fourth for up to a day.
-- **Suggestion:** Keep the rule, and let users delete copies by hand.
+- **Status:** decided
+- **Decision:** The rule stays. Users can delete copies by hand and start them again later.
+
+### 6.3 Intel server
+
+- **Problem:** Decision 3.1 planned an ARM server, but the server of the AWS Free plan is `m7i-flex.large`, which has an Intel processor.
+- **Status:** decided
+- **Decision:** The images are built for ARM and Intel, each on its own type of GitHub runner. A last step joins both under one tag, the commit ID. Each computer then gets the right one by itself.
+
+### 6.4 No domain
+
+- **Problem:** The spec plans a wildcard domain, but there is no domain yet.
+- **Status:** decided by the project owner
+- **Decision:** nip.io names with the fixed IP: `spawnr.<ip>.nip.io` for the dashboard and `<namespace>.spawnr.<ip>.nip.io` for the copies. The main address is one setting, `SPAWNR_BASE_URL`.
+- **Tested on 27 December 2026:** the cart works inside the page in Chrome 159, also when it blocks third-party cookies.
+
+### 6.5 Certificates
+
+- **Problem:** nip.io has no wildcard certificates, so every copy needs its own. Let's Encrypt gives only 5 equal certificates each week.
+- **Status:** decided
+- **Decision:** Traefik, which k3s already includes, gets them with the HTTP-01 check and keeps them on the disk. A copy that is created again has the same address and uses the saved certificate. No extra program is needed. A copy counts as ready only when its certificate is accepted.
+
+### 6.6 How a place is counted
+
+- **Problem:** "At most 3 PRs" could count the status or the real copies.
+- **Status:** decided
+- **Decision:** The worker counts the PRs that have a namespace in the cluster. So copies that failed also count, because they still use memory. A PR that already has copies keeps its place when a new commit arrives.
+
+### 6.7 Clean-up check
+
+- **Status:** decided
+- **Decision:**
+  - "Not used" means that nobody opened the PR's page and the PR did not change for 24 hours. The copies are deleted, but the PR stays open and can be started again.
+  - Because of lost events (see 3.11), the check asks GitHub which PRs are open. It asks a second time about a PR that is missing in the list, because GitHub's list can be a moment late.
+  - Copies made by hand with the command have their own label. The check leaves them alone.
+
+### 6.8 How the worker reaches the cluster on AWS
+
+- **Problem:** The worker accepts only the local cluster.
+- **Status:** decided
+- **Decision:** On AWS it runs inside the cluster and uses the access that Kubernetes gives to its pod. That access works only for this cluster. A role allows only the calls that the worker needs. Kubernetes roles cannot check labels, so the rule "delete only namespaces with Spawnr's label" stays in the worker's code.
+
+### 6.9 AWS setup
+
+- **Status:** decided
+- **Decision:**
+  - One CloudFormation file creates everything, because it needs no extra program and one command deletes it all.
+  - Secrets are in Parameter Store, encrypted. It is part of Systems Manager and free in this size.
+  - The API also serves the finished dashboard, so there is one program and one address less.
+  - The budget does not subtract credits. Otherwise the cost would always be 0 and no alert would come.
+  - `node-pg-migrate` moved from the development tools to the API's libraries, because the server runs the migrations too.
+
+### 6.10 Events that arrive while the server is stopped
+
+- **Problem:** The server is stopped to save credits, and GitHub does not repeat events by itself.
+- **Status:** decided
+- **Decision:** Accepted. Closed PRs are found by the clean-up check. For new commits, `deploy/README.md` explains how to send the event again.
+
+## Milestone 7: Student test and final checks
+
+### 7.1 Which six PRs
+
+- **Status:** decided
+- **Decision:** Six new PRs, #3 to #8. PR 1 is not one of them, because the README explains its bug. The answers are only in `.local/student-test-answers.md` on the project owner's computer, because this repository is public.
+
+### 7.2 What still needs people
+
 - **Status:** open
+- The test with students, and one new person who follows the setup guide. `docs/STUDENT_TEST.md` has the steps and empty tables.

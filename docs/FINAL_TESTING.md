@@ -212,3 +212,56 @@ npm run check
 ```
 
 The ten cases from the spec are in `worker/tests/test_comparison.py`. `npm run test:cluster` also compares two real copies. Delete the copies of PR 1 on the page first, and start them again afterwards.
+
+## Milestone 6: AWS
+
+This uses AWS credits. Run `npm run aws:stop` at the end.
+
+### 1. Start the server
+
+```sh
+npm run aws:start
+npm run aws:status
+```
+
+Expected: `Spawnr runs at https://spawnr.16-179-232-132.nip.io`, then the state `running` and the remaining credits.
+
+### 2. Sign in
+
+Open that address in any browser and sign in with GitHub. **Only you can test this step.**
+
+Expected: a lock next to the address, then your project with all PRs.
+
+### 3. The coupon example
+
+Open PR 1. If its copies are deleted, choose **Start again**. Then follow 0:30 in `docs/DEMO_SCRIPT.md`.
+
+Expected: the same result as on the Mac, total 1000 and 900. It also works on a phone.
+
+### 4. Three run, the fourth waits
+
+On the pages of PR 3 and PR 4, choose **Start again**. Then do the same for PR 5.
+
+Expected: PR 5 shows "Waiting for a free place". Choose **Delete both copies** on the page of PR 3. PR 5 then starts by itself.
+
+### 5. Unused copies are removed
+
+The easy way is to leave a PR alone for a day. Its page then says "Both copies are deleted", and "Start again" works.
+
+### 6. Only the web is open
+
+```sh
+nc -z -G 5 16.179.232.132 22 && echo open || echo closed
+```
+
+Expected: `closed`. SSH is not reachable.
+
+### 7. Stop
+
+```sh
+npm run aws:stop
+```
+
+## Milestone 7: Student test
+
+Follow `docs/STUDENT_TEST.md`. This needs other people.

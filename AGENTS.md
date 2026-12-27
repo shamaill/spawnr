@@ -79,3 +79,11 @@ First-time setup: install k3d with `brew install k3d`, open Docker Desktop, run 
 - Create, reset or delete copies by hand, without GitHub: `npm run worker -- create|reset|delete --repo <owner/repo> --pr <number>`, and for create and reset also `--before <commit> --after <commit> --clone <clone>`
 - Run the tests on the real cluster: `npm run test:cluster` (about 4 minutes; needs the cluster and the images of `main` and `fix-coupon`; delete other copies first)
 - Check types and lint: `npm run check`
+
+AWS (costs credits; see `deploy/README.md`). These use only the profile `spawnr` and refuse every other account:
+
+- Start or stop the server: `npm run aws:start`, `npm run aws:stop`
+- State of the server and remaining credits: `npm run aws:status`
+- Deploy the pushed commit: `npm run aws:deploy` (wait for the workflow "Spawnr images" first)
+- First installation: `npm run aws:create`, then `npm run aws:github`
+- Run one command on the server: `scripts/aws.sh run "<command>"`

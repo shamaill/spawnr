@@ -153,7 +153,6 @@ A test PR stayed at "building" for ever. It had a merge conflict, and then GitHu
 - smee.io does not keep events. If the computer sleeps, they are lost and must be sent again from the App's settings.
 - Anyone who knows the smee.io address can read the events. The demo repository is public, so they contain nothing secret.
 - One worker does one job at a time, so a second PR waits until the first is ready.
-- The limit of 3 PRs and the clean-up check come in milestone 6.
 
 ## Milestone 4: Dashboard with Before and After view
 
@@ -265,3 +264,89 @@ All ten cases from our spec have known answers and run on a real PostgreSQL. Ano
 
 - Random IDs or a different order of actions make equal rows look different.
 - Tables without a primary key are not compared. The page names them.
+
+## Milestone 6: AWS
+
+### What it does
+
+Spawnr runs on one server on the internet. It gets events directly from GitHub, every copy has an HTTPS address that works for everybody, at most 3 PRs run at the same time, and unused copies are deleted.
+
+### Words to know
+
+| Word | Meaning |
+| --- | --- |
+| EC2 | Rents a server from AWS by the hour |
+| Fixed IP | An address that stays the same when the server is stopped |
+| CloudFormation | Creates everything on AWS that one file describes |
+| k3s | A small Kubernetes. The same program that k3d runs on the Mac |
+| Traefik | The web server in k3s. It sends each address to the right copy |
+| Let's Encrypt | Gives free HTTPS certificates |
+| HTTP-01 | Let's Encrypt opens a secret page at our address, to check that it is ours |
+| nip.io | Turns a name with an IP address in it into that IP address |
+| Systems Manager | Runs commands on the server without SSH |
+
+### Where the code is
+
+| File | Job |
+| --- | --- |
+| `deploy/aws/stack.yaml` | Server, disk, fixed IP, firewall, role and budget |
+| `scripts/aws.sh` | All AWS commands. Checks the account first |
+| `deploy/server/deploy.sh` | Installs k3s and starts Spawnr |
+| `deploy/kubernetes/worker.yaml` | What the worker may do in Kubernetes |
+| `worker/src/spawnr_worker/cleanup.py` | The clean-up check |
+| `worker/src/spawnr_worker/store.py` | `take_job` holds back a fourth PR |
+
+### Likely questions
+
+**How does the limit of 3 PRs work?**
+Before the worker takes a job that starts copies, it counts the PRs that really have copies in the cluster. With three, it leaves the job in the queue. When a place is free, it takes the oldest one.
+
+**Why count in the cluster and not in the database?**
+Copies that failed still use memory, but their status is not "ready". The cluster always knows the truth.
+
+**What does the clean-up check do?**
+Every 2 minutes it looks for three things: copies of closed PRs, copies that nobody used for 24 hours, and copies without a PR. It also asks GitHub which PRs are open, because an event can be lost.
+
+**Why does the server have an Intel processor, but the Mac an ARM one?**
+The Intel server is the one with 8 GB that the AWS Free plan allows. GitHub builds each image twice and puts both under one name. Docker and Kubernetes choose the right one.
+
+**Why not build both on one machine?**
+It would have to imitate the other processor, which is many times slower. GitHub has runners of both types.
+
+**How do you get HTTPS without a domain?**
+nip.io gives us a name for our IP address. Traefik then asks Let's Encrypt for a certificate for each address, and keeps it on the disk.
+
+**Can somebody attack the server?**
+Only ports 80 and 443 are open. There is no SSH. Commands go through Systems Manager and need our AWS login. The copies cannot reach the internet, Spawnr's own database, or the AWS access of the server.
+
+**Where are the secrets?**
+Encrypted in AWS Parameter Store, and in a Kubernetes Secret on the server. They are never in Git or in an image.
+
+**Is one server not a risk?**
+Yes. If it fails, Spawnr stops. For a student project with test data that is acceptable. A company would use several servers and a managed database.
+
+**What does it cost?**
+About $3.10 for each full day, paid with free credits. We stop the server when nobody uses it.
+
+**What was the hardest problem?**
+On the server, the API did not start, although the same image worked on the Mac. Kubernetes sets variables for every service, and for a service named "api" it created `API_PORT`, which is also the name of our own setting. We switched this feature off.
+
+**Did you reach your targets?**
+Measured on AWS on 27 December 2026: both copies were ready 71 seconds after the job started (target: 5 minutes after the build). The copies of a closed PR were gone 25 seconds after the event (target: 5 minutes). With three PRs, the server used 1.8 of its 8 GB of memory.
+
+### Known limits
+
+- While the server is stopped, it misses events. Closed PRs are noticed after the start, new commits are not.
+- nip.io is a free service of somebody else. If it fails, the addresses do not work.
+- Anyone who knows the address of a copy can open it. It holds only test data.
+- One worker does one job at a time, so several PRs start one after the other.
+
+## Milestone 7: Student test
+
+### Likely questions
+
+**How did you test whether Spawnr is useful?**
+Use only your real results from `docs/STUDENT_TEST.md` here. Until then, say honestly that the test is prepared but not done.
+
+**Why do half of the testers use Spawnr for other PRs?**
+Then every PR is reviewed with and without Spawnr. Otherwise we could not say whether a bug was found because of Spawnr or because that PR was easier.

@@ -62,7 +62,7 @@ Do not change these without asking.
 | Kubernetes locally | k3d (k3s inside Docker) |
 | Kubernetes on AWS | k3s on one EC2 server with Ubuntu |
 | GitHub connection | One GitHub App for events, comments and login |
-| Images | Built by GitHub Actions, stored in GitHub Container Registry |
+| Images | Built by GitHub Actions for ARM and Intel, stored in GitHub Container Registry |
 | Before version | The PR's merge base commit. If it has no image, use the newest built commit on main and show a note |
 | After version | The newest commit of the PR |
 | Namespaces | One per copy: `spawnr-<projectId>-pr-<number>-before` and `-after` |
@@ -304,7 +304,7 @@ Comparison, saved results, reset and the view.
 **Done when:** the coupon example shows total 1000 and 900. Ten test cases with known answers pass: added row, removed row, changed value, NULL and empty text, ignored column, added column, removed column, table without a primary key, table on one side only, and no differences.
 
 ### 6. AWS
-Install k3s on EC2, wildcard domain and HTTPS, deploy Spawnr, clean-up and the limit of 3 PRs. Write the steps in `deploy/README.md`. I run commands that cost money or change AWS myself.
+Install k3s on EC2, HTTPS addresses (nip.io until there is a domain, see 6.4 in `OPEN_QUESTIONS.md`), deploy Spawnr, clean-up and the limit of 3 PRs. Write the steps in `deploy/README.md`. I run commands that cost money or change AWS myself.
 **Done when:** three PRs run at once, a fourth waits, and unused copies are removed.
 
 ### 7. Student test and final checks
