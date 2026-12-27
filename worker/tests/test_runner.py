@@ -239,3 +239,14 @@ def test_a_stopped_worker_gives_the_job_back(world: World) -> None:
     with pytest.raises(KeyboardInterrupt):
         world.run("create")
     assert world.last_job()[:2] == ("queued", 0)
+
+
+@pytest.mark.parametrize("change", ["is_open = false", "status = 'building'"])
+def test_an_old_job_does_not_start_for_a_closed_or_unbuilt_pull_request(
+    world: World, change: str
+) -> None:
+    world.change(change)
+    world.run("create")
+
+    assert world.last_job()[0] == "cancelled"
+    assert world.manager.calls == []

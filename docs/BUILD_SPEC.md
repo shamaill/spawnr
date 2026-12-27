@@ -118,7 +118,7 @@ If any step fails, save the logs, set the PR to Failed and keep the error messag
 
 **Reset** empties both databases, repeats steps 3 to 5 and restarts both backends.
 
-**New commit on the PR:** replace the After copy with the new version, then reset both databases. If more commits arrive meanwhile, only the newest one matters.
+**New commit on the PR:** replace the After copy with the new version, then reset both databases. If more commits arrive meanwhile, only the newest one matters. If the merge base has changed too, create both copies again.
 
 ## 6. GitHub
 
@@ -160,7 +160,7 @@ Users sign in with GitHub. A user can open a project only if GitHub says they ha
 | --- | --- |
 | `users` | id, github_id, username, avatar_url |
 | `projects` | id, repo_full_name, installation_id, created_by |
-| `pull_requests` | id, project_id, number, title, author, before_sha, after_sha, status, is_open, error, before_note, before_url, after_url, github_comment_id, last_used_at, updated_at |
+| `pull_requests` | id, project_id, number, title, author, before_sha, after_sha, status, is_open, error, before_note, before_url, after_url, github_comment_id, commented_at, last_used_at, updated_at |
 | `jobs` | id, pull_request_id, type, status, attempts, error, created_at, started_at, finished_at |
 | `comparisons` | id, pull_request_id, result (JSON), created_at |
 | `logs` | id, pull_request_id, copy, service, text, created_at |
@@ -169,6 +169,7 @@ Users sign in with GitHub. A user can open a project only if GitHub says they ha
 - `is_open` says whether the PR is still open on GitHub. This is separate from `status`, which describes the copies.
 - `before_note` is the note shown when Before does not use the exact merge base commit.
 - `github_comment_id` is the one Spawnr comment on the PR, so it can be edited.
+- `commented_at` is the `updated_at` value that the comment shows. If the two differ, the worker edits the comment.
 - `before_sha` can be empty until the merge base is known.
 
 PR status is one of: `waiting`, `building`, `starting`, `ready`, `failed`, `deleted`.

@@ -1,5 +1,6 @@
 import { SmeeClient } from 'smee-client';
 import { readPort } from './config.js';
+import { readValue } from './webhooks/payload.js';
 
 // GitHub cannot reach a program on your computer. It sends each event to smee.io
 // instead, and this program fetches it from there. Only for local work.
@@ -27,6 +28,8 @@ client.onopen = () => {
 await client.start();
 
 function describe(detail: unknown): string {
-  const text = detail instanceof Error ? detail.message : String(detail);
+  // A lost connection arrives as an event with a message, not as an Error.
+  const message = readValue(detail, 'message');
+  const text = typeof message === 'string' && message ? message : String(detail);
   return text.replaceAll(source ?? '', 'the smee.io channel');
 }

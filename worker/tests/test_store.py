@@ -189,3 +189,16 @@ def test_new_logs_replace_the_old_ones(db: Database, store: Store) -> None:
 
     logs = db.execute("SELECT copy, service, text FROM logs").fetchall()
     assert logs == [("after", "migrate-after", "zero  byte")]
+
+
+def test_a_crashed_job_does_not_hide_that_a_new_commit_is_building(
+    db: Database, store: Store
+) -> None:
+    pull_request = add_pull_request(db)
+    add_job(db, pull_request)
+    take(store)
+    db.execute("UPDATE jobs SET attempts = 3, started_at = now() - interval '16 minutes'")
+    db.execute("UPDATE pull_requests SET status = 'building'")
+    store.fail_stuck_jobs()
+
+    assert store.read_pull_request(pull_request).status == "building"

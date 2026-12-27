@@ -159,6 +159,7 @@ class Store:
                 )
                 UPDATE pull_requests SET status = 'failed', error = %s, updated_at = now()
                 WHERE id IN (SELECT pull_request_id FROM ended WHERE status = 'failed')
+                  AND status <> 'building'
                 """,
                 [MAX_ATTEMPTS, message, JOB_TIMEOUT_MINUTES, message],
             )

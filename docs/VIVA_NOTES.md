@@ -75,3 +75,82 @@ Each copy gets a random one. It is kept in a Kubernetes Secret, removed from sav
 - Copies can still send DNS questions, which the spec allows. This could leak small amounts of data, so copies must hold test data only.
 - The data is lost if the database pod is replaced. Reset brings the test data back.
 - The test data file can be at most 1 MB.
+
+## Milestone 3: GitHub connection
+
+### What it does
+
+Opening a PR on GitHub now starts both copies without any command. Spawnr writes one comment with both addresses and keeps it up to date. A new commit replaces After, and closing the PR deletes both copies.
+
+### Words to know
+
+| Word | Meaning |
+| --- | --- |
+| GitHub App | An account for a program, with only the permissions it needs |
+| Webhook | A message that GitHub sends when something happens |
+| Signature | Proof that a message comes from GitHub and was not changed |
+| Job | One task in the `jobs` table, such as `create` or `delete` |
+| Merge base | The commit where the PR branch left the main branch |
+| smee.io | Passes webhooks on to a computer that GitHub cannot reach |
+
+### The way of an event
+
+1. A PR is opened. GitHub builds the images and tells the API about both.
+2. The API checks the signature, saves the PR as `building` and answers at once.
+3. When the build has finished, the API adds a `create` job.
+4. The worker takes the job, asks GitHub for the merge base, reads `spawnr.yml` and starts both copies.
+5. The worker edits the comment whenever the state of the PR changes.
+
+### Where the code is
+
+| File | Job |
+| --- | --- |
+| `api/src/webhooks/signature.ts` | Checks the signature |
+| `api/src/webhooks/events.ts` | Decides what an event means, and ignores forks |
+| `api/src/webhooks/handle-delivery.ts` | Changes the database in one transaction |
+| `api/src/setup/` | The page that creates the GitHub App |
+| `worker/src/spawnr_worker/store.py` | Takes and ends jobs in the database |
+| `worker/src/spawnr_worker/runner.py` | Does the jobs, one by one |
+| `worker/src/spawnr_worker/github.py` | Asks GitHub and writes the comment |
+
+### Likely questions
+
+**How do you know that an event really comes from GitHub?**
+GitHub and Spawnr share a secret. GitHub uses it to calculate a signature (HMAC-SHA256) of the exact bytes it sends. We calculate it too and compare. Without the secret, nobody can make a valid one. The comparison always takes the same time, so an attacker cannot guess it step by step.
+
+**Why does the API not create the copies itself?**
+It takes about a minute, but GitHub waits only 10 seconds for an answer. Jobs also survive a restart, and only one program needs access to Kubernetes.
+
+**Why is the queue a table and not Redis?**
+We already have PostgreSQL. `FOR UPDATE SKIP LOCKED` lets a worker lock a job while others skip it. A unique index makes a second running job for the same PR impossible, even if the code has a mistake.
+
+**What if GitHub sends an event twice?**
+Every event has a delivery ID, which we save in the same transaction as the change. A repeat is ignored. If saving fails, the ID is not saved either, so the event can be sent again.
+
+**What if two commits arrive quickly?**
+Only the build of the newest commit adds a job. A job that is already running checks before each step whether its commit is still the newest, and stops if not.
+
+**What if the PR closes while its copies are being created?**
+The same check stops the job, and the delete job runs next. In our test everything was gone 35 seconds after closing.
+
+**What if the worker crashes?**
+Its job stays `running`. After 15 minutes it counts as a failed try and is taken again, up to three times. A worker that is stopped normally gives its job back at once.
+
+**Why are PRs from forks ignored?**
+Anyone can open one, so strangers could run their code on our server.
+
+**Why does Before sometimes show another commit?**
+Images exist only for commits that were built. If the merge base has none, we use the newest built commit on main and say so in the comment.
+
+**Where are the keys?**
+Only in `.env`, which Git ignores and only the owner can read. The setup page saves them there and never shows them. The worker gets tokens that last one hour and work for one repository.
+
+**What was the hardest problem?**
+A test PR stayed at "building" for ever. It had a merge conflict, and then GitHub neither starts the build nor sends an event. Spawnr cannot notice this, so the comment now mentions it.
+
+### Known limits
+
+- smee.io does not keep events. If the computer sleeps, they are lost and must be sent again from the App's settings.
+- Anyone who knows the smee.io address can read the events. The demo repository is public, so they contain nothing secret.
+- One worker does one job at a time, so a second PR waits until the first is ready.
+- The limit of 3 PRs and the clean-up check come in milestone 6.

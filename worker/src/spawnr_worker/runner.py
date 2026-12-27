@@ -113,7 +113,9 @@ class Runner:
         if job.type == "delete":
             self._delete(job, manager)
             return
-        if not job.row.is_open:
+        # "building" means that a newer commit has no images yet. A job from before
+        # that commit can still be here if a worker crashed. The build adds a new one.
+        if not job.row.is_open or job.row.status == "building":
             raise JobOutdatedError
         self._store.set_status(job, "starting")
         self._update_comments(only=job.row.id)

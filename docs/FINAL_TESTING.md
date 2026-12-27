@@ -70,3 +70,76 @@ The second command also proves that one copy cannot reach the other, and prints 
 ```sh
 npm run cluster:stop
 ```
+
+## Milestone 3: GitHub connection
+
+The GitHub App is already created and installed on this computer. On another computer, run `npm run github:setup`, open <http://localhost:4010> and follow its two steps.
+
+The demo PR is <https://github.com/shamaill/food-delivery-demo/pull/1>. **Never merge or close it.**
+
+### 1. Start Spawnr
+
+```sh
+npm run dev
+```
+
+Expected: `API is running`, `Connected to smee.io` and `Waiting for jobs`. Keep this terminal open and the Mac awake, because events that arrive meanwhile are lost.
+
+### 2. Open a PR
+
+Use a temporary PR. In a second terminal:
+
+```sh
+cd ~/Downloads/food-delivery-demo
+git switch -c temp/final-test main
+echo one > TEMPORARY.md
+git add TEMPORARY.md
+git commit -m "Temporary commit 1"
+git push -u origin temp/final-test
+gh pr create --base main --title "Temporary test" --body "Will be closed, not merged."
+```
+
+Expected: one Spawnr comment appears. It changes from Building to Starting to two addresses, about two minutes after the PR was opened. Open both in Chrome or Firefox.
+
+### 3. Push a new commit
+
+Place an order in both copies first. Then:
+
+```sh
+echo two > TEMPORARY.md
+git commit -am "Temporary commit 2"
+git push
+```
+
+Expected: the same comment is edited and After shows the new commit. Both Orders pages are empty again.
+
+### 4. Close the PR
+
+```sh
+gh pr close temp/final-test --delete-branch
+kubectl --kubeconfig ~/Downloads/Spawnr/.local/kubeconfig.yaml get namespaces
+```
+
+Expected: after about a minute the comment says that both copies are deleted, and only the namespaces of PR 1 are left.
+
+### 5. A wrong signature is refused
+
+```sh
+curl -i -X POST http://localhost:4000/api/webhooks/github -H 'X-Hub-Signature-256: sha256=wrong' -d '{}'
+```
+
+Expected: `401 Unauthorized`.
+
+### 6. A PR from a fork is ignored
+
+This needs a second GitHub account. Fork the demo app there and open a PR from the fork.
+
+Expected: the API prints `Ignored: The PR comes from a fork.` There is no comment and no copy.
+
+### 7. Automatic tests
+
+```sh
+cd ~/Downloads/Spawnr
+npm test
+npm run check
+```

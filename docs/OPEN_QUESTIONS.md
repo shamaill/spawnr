@@ -41,7 +41,7 @@ At the start of each milestone, the coding agent reads this file and decides the
 
 - **Problem:** Namespaces are named `spawnr-<projectId>-pr-<number>-before`, but projects are first saved in milestone 3.
 - **Status:** decided
-- **Decision:** For now the ID is the first 8 characters of a SHA-256 hash of the repository name. Milestone 3 replaces it with the ID from the `projects` table.
+- **Decision:** For now the ID is the first 8 characters of a SHA-256 hash of the repository name. Since milestone 3, real PRs use the ID from the `projects` table. Copies made by hand with the command keep the hash, so the two never mix.
 
 ### 2.4 A new pod cannot use the network at once
 
@@ -81,37 +81,79 @@ At the start of each milestone, the coding agent reads this file and decides the
 - **Suggestion:** Choose one of these:
   - Option A: build images for both ARM and Intel.
   - Option B: build only ARM images on GitHub's ARM runner, and use an ARM server on AWS.
-- **Status:** open
+- **Status:** decided
+- **Decision:** Option B, chosen by the project owner. GitHub's `ubuntu-24.04-arm` runner builds only ARM images, so milestone 6 needs an ARM server on AWS.
 
 ### 3.2 Private images
 
 - **Problem:** Private images in GitHub Container Registry need a login that the spec does not include.
 - **Suggestion:** Make the demo app's images public.
-- **Status:** open
+- **Status:** decided
+- **Decision:** The images are public. They were public from the first build, because the repository is public. This was checked by reading them without a login.
 
 ### 3.3 The merge base can move
 
 - **Problem:** If main is merged into the PR branch, the merge base changes, but the spec only updates the After copy.
 - **Suggestion:** Recreate the Before copy too when the merge base changes.
-- **Status:** open
+- **Status:** decided
+- **Decision:** The worker looks up the merge base for every new commit. If it changed, both copies are created again.
 
 ### 3.4 Before falls back to a newer commit
 
 - **Problem:** If the merge base has no image, Before uses the newest built commit on main. Its database may have migrations that the PR does not know, so the After copy can fail.
 - **Suggestion:** Show a clear error that asks the developer to update the PR branch.
-- **Status:** open
+- **Status:** decided
+- **Decision:** The comment shows which commit Before uses. If a copy then fails, the error also asks the developer to merge the target branch into the PR branch.
 
 ### 3.5 Delete waits for a running job
 
 - **Problem:** Only one job runs per PR, and a job can run for up to 15 minutes. The target is to delete both copies within 5 minutes after the PR closes.
 - **Suggestion:** A running job checks between its steps whether the PR has closed, and stops if it has.
-- **Status:** open
+- **Status:** decided
+- **Decision:** Before each step, the job checks whether the PR was closed or has a newer commit, and stops if so. Measured on 27 December 2026: a PR that was closed in the middle of a create job was cleaned up 35 seconds later.
 
 ### 3.6 Who edits the PR comment
 
 - **Problem:** The spec does not say whether the API or the worker edits the PR comment.
 - **Suggestion:** The worker edits it, because it knows when the copies are ready. It then also needs the GitHub App key.
-- **Status:** open
+- **Status:** decided
+- **Decision:** The worker edits it. The new column `pull_requests.commented_at` shows whether the comment is out of date. The API never calls GitHub, and a comment that fails is tried again after a minute.
+
+### 3.7 Libraries for the GitHub connection
+
+- **Problem:** The spec does not name libraries for these parts.
+- **Status:** decided
+- **Decision:** Worker: `psycopg` (PostgreSQL) and `pyjwt` with `cryptography` (signs in as the GitHub App, which needs an RSA signature). API: `smee-client`, only for local work. Requests to GitHub use `urllib3` in the worker, which the Kubernetes client already needs, and the built-in `fetch` in the API.
+
+### 3.8 How a project is added before there is a dashboard
+
+- **Problem:** The API ignores repositories that are not projects, but the form to add one comes in milestone 4.
+- **Status:** decided
+- **Decision:** `npm run github:setup` creates the GitHub App with GitHub's manifest flow. After the installation it saves every chosen repository that has a `spawnr.yml` as a project of the App's owner.
+
+### 3.9 The private key in `.env`
+
+- **Problem:** The key has many lines, and programs read such values from `.env` differently.
+- **Status:** decided
+- **Decision:** It is saved as base64 on one line, in `GITHUB_APP_PRIVATE_KEY_BASE64`. Base64 is not encryption, so `.env` must stay private.
+
+### 3.10 A PR with merge conflicts is never built
+
+- **Problem:** GitHub does not start the build of a PR that has merge conflicts, and sends no event about it. The PR stays `building`. This happened in the real test.
+- **Status:** decided
+- **Decision:** The comment mentions merge conflicts while a PR is `building`. The build starts after the conflict is resolved and pushed.
+
+### 3.11 Events that arrive while Spawnr is not running
+
+- **Problem:** smee.io does not keep events. If the computer sleeps or `npm run dev` is stopped, events are lost.
+- **Status:** decided
+- **Decision:** Accept this for local work. The event can be sent again on GitHub, in the App's settings under Advanced > Recent Deliveries. On AWS, GitHub reaches the API directly. The clean-up check in milestone 6 is also planned for closed PRs, so it must ask GitHub which PRs are still open.
+
+### 3.12 Pause between tries
+
+- **Problem:** The spec allows 3 tries but names no pause. Without one, a short problem uses up all tries within seconds.
+- **Status:** decided
+- **Decision:** 15 seconds after the first failed try and 30 seconds after the second.
 
 ## Milestone 4: Dashboard with Before and After view
 
