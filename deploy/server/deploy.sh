@@ -55,13 +55,20 @@ apply() {
     "$1" | kubectl apply -f -
 }
 
+wait_for() {
+  if ! kubectl rollout status "$1" --namespace spawnr --timeout 240s; then
+    kubectl logs "$1" --namespace spawnr --all-containers --tail 30 >&2
+    exit 1
+  fi
+}
+
 apply base.yaml
 kubectl create secret generic settings --namespace spawnr --from-env-file="$FILE" \
   --dry-run=client --output yaml | kubectl apply -f -
-kubectl rollout status statefulset/postgres --namespace spawnr --timeout 180s
+wait_for statefulset/postgres
 apply api.yaml
-kubectl rollout status deployment/api --namespace spawnr --timeout 300s
+wait_for deployment/api
 kubectl exec --namespace spawnr deployment/api -- node api/dist/setup/save-installed.js
 apply worker.yaml
-kubectl rollout status deployment/worker --namespace spawnr --timeout 300s
+wait_for deployment/worker
 echo "Spawnr $COMMIT runs at $BASE_URL"

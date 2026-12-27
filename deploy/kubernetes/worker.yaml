@@ -68,6 +68,7 @@ spec:
       annotations: { spawnr/settings: $SETTINGS_HASH }
     spec:
       serviceAccountName: worker
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         seccompProfile: { type: RuntimeDefault }
