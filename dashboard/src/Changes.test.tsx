@@ -6,11 +6,13 @@ import { Changes } from './components/Changes';
 import { fetchMock, mockApi, PULL_REQUEST } from './test-api';
 
 const NOTHING: Comparison = { structure: [], tables: [], skipped: [] };
+const scrollIntoView = vi.fn();
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   // jsdom cannot scroll.
-  Element.prototype.scrollIntoView = vi.fn();
+  scrollIntoView.mockClear();
+  Element.prototype.scrollIntoView = scrollIntoView;
 });
 
 afterEach(() => {
@@ -137,21 +139,28 @@ it('starts a comparison and a reset', async () => {
   expect(start).toHaveBeenCalledTimes(2);
 });
 
-it('loads the new result when the comparison has finished', async () => {
-  const { view } = show(null, {
-    type: 'compare',
-    status: 'running',
-    error: null,
-  });
+it('loads the new result when the comparison has finished, and scrolls to it', async () => {
+  const { view } = show(null);
+  const showJob = (job: Job) => {
+    view.rerender(
+      <Changes pullRequest={{ ...PULL_REQUEST, job }} isBusy={false} start={vi.fn()} />,
+    );
+  };
+  await screen.findByText('Use both apps, then choose Compare now.');
+  fireEvent.click(screen.getByRole('button', { name: 'Compare now' }));
+  fetchMock.mockClear();
+
+  showJob({ type: 'compare', status: 'running', error: null });
   const button = screen.getByRole('button', { name: 'Comparing...' });
   expect(button.hasAttribute('disabled')).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
+  expect(scrollIntoView).not.toHaveBeenCalled();
 
   const comparison = { result: NOTHING, createdAt: '2026-12-27T10:00:00Z' };
   mockApi({ 'GET /api/prs/1/changes': [200, { comparison }] });
-  const job: Job = { type: 'compare', status: 'succeeded', error: null };
-  view.rerender(<Changes pullRequest={{ ...PULL_REQUEST, job }} isBusy={false} start={vi.fn()} />);
+  showJob({ type: 'compare', status: 'succeeded', error: null });
   await screen.findByText('No differences found.');
+  expect(scrollIntoView).toHaveBeenCalledOnce();
 });
 
 it('shows why a comparison did not finish', async () => {

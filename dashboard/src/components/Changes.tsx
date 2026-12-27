@@ -20,6 +20,7 @@ interface ChangesProps {
 export function Changes({ pullRequest, isBusy, start }: ChangesProps) {
   const { id, job } = pullRequest;
   const section = useRef<HTMLElement>(null);
+  const scrollToResult = useRef(false);
   const [saved, setSaved] = useState<SavedComparison | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const comparison = job?.type === 'compare' ? job : null;
@@ -41,6 +42,14 @@ export function Changes({ pullRequest, isBusy, start }: ChangesProps) {
     );
   }, [id, isComparing]);
 
+  // Not already on the click: the page is still too short to scroll far enough then.
+  useEffect(() => {
+    if (scrollToResult.current) {
+      scrollToResult.current = false;
+      section.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [saved]);
+
   return (
     <section ref={section} aria-labelledby="changes" className="scroll-mt-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -50,7 +59,7 @@ export function Changes({ pullRequest, isBusy, start }: ChangesProps) {
         <Button
           disabled={isBusy || isComparing}
           onClick={() => {
-            section.current?.scrollIntoView({ behavior: 'smooth' });
+            scrollToResult.current = true;
             start(compare);
           }}
         >

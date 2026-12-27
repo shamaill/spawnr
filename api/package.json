@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tsx watch --env-file=../.env src/server.ts",
     "events": "tsx --env-file=../.env src/forward-events.ts",
+    "demo": "tsx --env-file=../.env src/demo/main.ts",
     "setup": "tsx --env-file=../.env src/setup/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --project tsconfig.json"
