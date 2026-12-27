@@ -54,8 +54,8 @@ export async function prepareDemo(options: DemoOptions, isReset: boolean): Promi
     await run(options, state.id, 'delete', 'deleted');
     return run(options, state.id, 'restart', 'ready');
   }
-  // Kubernetes replaces all pods when the cluster was stopped. The databases are
-  // temporary, so they are empty then, although the PR still has the status "ready".
+  // Kubernetes can replace the pods when the cluster was stopped. The databases
+  // are temporary, so they are empty then, although the PR still has the status "ready".
   if (isReset || !(await options.haveCopiesData(state))) {
     say('Restoring the test data. This takes about a minute.');
     return run(options, state.id, 'reset', 'ready');
